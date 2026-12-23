@@ -46,6 +46,10 @@ const dom = {
   downloadSdBtn: $('#download-sd'),
   uploadSdBtn: $('#upload-sd'),
   sdInput: $('#sd-input'),
+  uploadSdZipBtn: $('#upload-sd-zip'),
+  sdZipInput: $('#sd-zip-input'),
+  uploadSdFolderBtn: $('#upload-sd-folder'),
+  sdFolderInput: $('#sd-folder-input'),
   deleteSavesBtn: $('#delete-saves'),
   dropOverlay: $('#drop-overlay'),
   toast: $('#toast'),
@@ -193,6 +197,8 @@ function updateControlsEnabled() {
   dom.uploadEepromBtn.disabled = !loaded || loading;
   dom.downloadSdBtn.disabled = !loaded || !emulator || emulator.getSdImageSize() === 0;
   dom.uploadSdBtn.disabled = !loaded || loading;
+  dom.uploadSdZipBtn.disabled = !loaded || loading;
+  dom.uploadSdFolderBtn.disabled = !loaded || loading;
   dom.deleteSavesBtn.disabled = !loaded || loading;
 }
 
@@ -650,6 +656,74 @@ async function importSdImage(file) {
   }
 }
 
+// --- SD card contents from ZIP archives or folders -------------------------
+
+function collectSdEntries(rawEntries) {
+  const entries = [];
+  for (const entry of rawEntries) {
+    const path = normalizeArchivePath(entry.path);
+    if (!path || isJunkArchivePath(path)) {
+      continue;
+    }
+    entries.push({
+      path,
+      isDirectory: !!entry.isDirectory,
+      data: entry.isDirectory ? new Uint8Array(0) : entry.data,
+    });
+  }
+  return entries;
+}
+
+async function importSdEntries(entries, sourceName) {
+  if (!currentRom) {
+    showToast('Load a ROM before loading SD card contents.', 'warn');
+    return;
+  }
+  if (!entries.length) {
+    showToast(`No usable files found in ${sourceName}.`, 'warn');
+    return;
+  }
+  try {
+    if (!emulator.buildSdImage(entries)) {
+      throw new Error('The SD image could not be built (it may be too large or contain invalid paths).');
+    }
+    const bytes = emulator.getSdImageBytes();
+    if (!bytes || !bytes.length) {
+      throw new Error('The SD image is empty.');
+    }
+    await store.saveSdImage(currentRom.id, bytes).catch(reportStorageError);
+    emulator.clearSdDirty();
+    updateSavesUi();
+    updateControlsEnabled();
+    setSaveStatus(`Loaded SD contents from ${sourceName} (${formatBytes(bytes.length)}).`);
+    showToast('SD card contents loaded (press Reset if the game is already running).', 'info', 4000);
+  } catch (err) {
+    console.error(err);
+    showToast(err.message || String(err), 'error', 5000);
+  }
+}
+
+async function importSdFromZip(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const raw = await readZip(bytes);
+  await importSdEntries(collectSdEntries(raw), file.name);
+}
+
+async function importSdFromFolder(fileList) {
+  const files = Array.from(fileList || []);
+  const raw = [];
+  for (const file of files) {
+    const relative = file.webkitRelativePath || file.name;
+    // Drop the selected top-level folder: its contents become the SD root.
+    const withoutRoot = relative.split('/').slice(1).join('/');
+    if (!withoutRoot) {
+      continue;
+    }
+    raw.push({ path: withoutRoot, isDirectory: false, data: new Uint8Array(await file.arrayBuffer()) });
+  }
+  await importSdEntries(collectSdEntries(raw), 'the selected folder');
+}
+
 // --- UI wiring --------------------------------------------------------------
 
 function wireUi() {
@@ -815,6 +889,40 @@ function wireUi() {
     dom.sdInput.value = '';
     if (file) {
       await importSdImage(file);
+    }
+  });
+
+  dom.uploadSdZipBtn.addEventListener('click', () => {
+    dom.sdZipInput.click();
+  });
+  dom.sdZipInput.addEventListener('change', async () => {
+    const file = dom.sdZipInput.files && dom.sdZipInput.files[0];
+    dom.sdZipInput.value = '';
+    if (!file) {
+      return;
+    }
+    try {
+      await importSdFromZip(file);
+    } catch (err) {
+      console.error(err);
+      showToast(err.message || String(err), 'error', 5000);
+    }
+  });
+
+  dom.uploadSdFolderBtn.addEventListener('click', () => {
+    dom.sdFolderInput.click();
+  });
+  dom.sdFolderInput.addEventListener('change', async () => {
+    const files = dom.sdFolderInput.files;
+    dom.sdFolderInput.value = '';
+    if (!files || !files.length) {
+      return;
+    }
+    try {
+      await importSdFromFolder(files);
+    } catch (err) {
+      console.error(err);
+      showToast(err.message || String(err), 'error', 5000);
     }
   });
 
