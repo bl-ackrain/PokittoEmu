@@ -92,6 +92,17 @@ void emu_clear_eeprom_dirty(void);
 bool emu_load_sd_image(const uint8_t* data, uint32_t size);
 const uint8_t* emu_get_sd_image_ptr(void);
 uint32_t emu_get_sd_image_size(void);
+bool emu_is_sd_dirty(void);
+void emu_clear_sd_dirty(void);
+
+// Build an SD card image in memory from extracted archive entries. Call
+// emu_sd_begin_image(), add directories/files, then emu_sd_finish_image() to
+// format and install the image atomically. Paths are relative (e.g. "data/x.bin").
+bool emu_sd_begin_image(uint32_t size_bytes);
+bool emu_sd_add_directory(const char* path);
+bool emu_sd_add_file(const char* path, const uint8_t* data, uint32_t size);
+bool emu_sd_finish_image(void);
+void emu_sd_abort_image(void);
 
 // --- WASM memory helpers (implemented in src/wasm/exports.cpp) -------------
 

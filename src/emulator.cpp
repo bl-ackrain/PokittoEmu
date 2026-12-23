@@ -281,4 +281,42 @@ uint32_t emu_get_sd_image_size(void) {
     return SD::image ? SD::length : 0;
 }
 
+bool emu_is_sd_dirty(void) {
+    return SD::isDirty();
+}
+
+void emu_clear_sd_dirty(void) {
+    SD::clearDirty();
+}
+
+bool emu_sd_begin_image(uint32_t size_bytes) {
+    if (!initialized)
+        return false;
+    return SD::beginImage(size_bytes);
+}
+
+bool emu_sd_add_directory(const char* path) {
+    if (!initialized)
+        return false;
+    return SD::addDirectory(path);
+}
+
+bool emu_sd_add_file(const char* path, const uint8_t* data, uint32_t size) {
+    if (!initialized)
+        return false;
+    return SD::addFile(path, data, size);
+}
+
+bool emu_sd_finish_image(void) {
+    if (!initialized)
+        return false;
+    return SD::finishImage();
+}
+
+void emu_sd_abort_image(void) {
+    if (!initialized)
+        return;
+    SD::abortImage();
+}
+
 } // extern "C"

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0e1118" />
+    <title>PokittoEmu</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="toolbar" role="toolbar" aria-label="Emulator controls">
+        <div class="brand">
+          <span class="brand-title">PokittoEmu</span>
+          <span id="rom-name" class="rom-name">No ROM</span>
+        </div>
+        <div class="toolbar-group">
+          <button id="load-btn" type="button" disabled>Load ROM</button>
+          <input id="file-input" type="file" accept=".bin,.pop,.zip" hidden />
+          <button id="reset-btn" type="button" disabled>Reset</button>
+          <button id="pause-btn" type="button" aria-pressed="false" disabled>Pause</button>
+          <button id="mute-btn" type="button" disabled>🔈 Audio…</button>
+          <label class="volume-control" title="Volume">
+            <span>Vol</span>
+            <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume" />
+          </label>
+          <button id="scale2x-btn" type="button" aria-pressed="false">Scale2x: Off</button>
+          <button id="scale-mode-btn" type="button">Scale: Integer</button>
+          <button id="screenshot-btn" type="button" disabled>📷 Screenshot</button>
+          <button id="fullscreen-btn" type="button">⛶ Fullscreen</button>
+          <button id="saves-btn" type="button" aria-expanded="false" disabled>💾 Saves</button>
+        </div>
+      </header>
+
+      <section id="saves-panel" class="saves-panel" aria-label="Save data" hidden>
+        <div class="saves-info">
+          <strong id="saves-rom-name">No ROM loaded</strong>
+          <span id="save-status">Saves are stored in this browser automatically.</span>
+        </div>
+        <div class="saves-actions">
+          <button id="download-eeprom" type="button" disabled>Download EEPROM</button>
+          <button id="upload-eeprom" type="button" disabled>Upload EEPROM</button>
+          <input id="eeprom-input" type="file" accept=".eeprom,.bin" hidden />
+          <button id="download-sd" type="button" disabled>Download SD Image</button>
+          <button id="upload-sd" type="button" disabled>Upload SD Image</button>
+          <input id="sd-input" type="file" accept=".img,.bin" hidden />
+          <button id="delete-saves" type="button" class="danger" disabled>Delete Stored Saves</button>
+        </div>
+      </section>
+
+      <main id="stage">
+        <div id="screen-container">
+          <canvas id="screen" width="220" height="176" aria-label="Pokitto display"></canvas>
+          <div id="screen-overlay" class="screen-overlay">
+            <div id="overlay-title"></div>
+            <div id="overlay-detail"></div>
+          </div>
+          <div id="pause-badge" class="pause-badge" hidden>Paused</div>
+        </div>
+
+        <div id="touch-controls" class="touch-controls" aria-label="On-screen Pokitto controls">
+          <div class="dpad" aria-label="Directional pad">
+            <button type="button" class="touch-btn dpad-up" data-button="UP" aria-label="Up">▲</button>
+            <button type="button" class="touch-btn dpad-left" data-button="LEFT" aria-label="Left">◀</button>
+            <div class="dpad-center" aria-hidden="true"></div>
+            <button type="button" class="touch-btn dpad-right" data-button="RIGHT" aria-label="Right">▶</button>
+            <button type="button" class="touch-btn dpad-down" data-button="DOWN" aria-label="Down">▼</button>
+          </div>
+          <div class="action-pad" aria-label="Action buttons">
+            <button type="button" class="touch-btn action-btn btn-b" data-button="B" aria-label="B button">B</button>
+            <button type="button" class="touch-btn action-btn btn-c" data-button="C" aria-label="C button">C</button>
+            <button type="button" class="touch-btn action-btn btn-a" data-button="A" aria-label="A button">A</button>
+            <button type="button" class="touch-btn action-btn btn-flash" data-button="FLASH" aria-label="Flash button">Flash</button>
+          </div>
+        </div>
+      </main>
+
+      <div id="drop-overlay" class="drop-overlay" hidden>
+        <div class="drop-card">Drop ROM (.bin, .pop, or .zip)</div>
+      </div>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

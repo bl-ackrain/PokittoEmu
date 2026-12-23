@@ -16,7 +16,7 @@
 
 bool loadBin( const std::vector<uint8_t> &file );
 
-void initYAPFS(std::vector<uint8_t>& storage);
+bool initYAPFS(std::vector<uint8_t>& storage);
 struct FileInfo : public YAPFS::FILINFO {
     const char *name() const {
         return lfsize ? lfname : fname;
@@ -214,7 +214,8 @@ bool convertFile(const std::string& zipFileName) {
 
     std::vector<uint8_t> image;
     image.resize(totalSize);
-    initYAPFS(image);
+    if (!initYAPFS(image))
+        return false;
 
     for (auto& entry : files) {
         auto fileName = entry->path;

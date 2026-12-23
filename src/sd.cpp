@@ -16,6 +16,7 @@ namespace SD {
     std::unique_ptr<u8[]> image;
 
     bool enabled = false;
+    bool dirty = false;
     bool checkCRC = true;
     u32 writeAddress, writeCount;
     u32 nextReadAddress;
@@ -38,6 +39,7 @@ namespace SD {
             if (!image) {
                 length = 1024;
                 image = std::make_unique<u8[]>( length );
+                dirty = false;
             }
             return true;
         }
@@ -60,7 +62,7 @@ namespace SD {
 	is.read( reinterpret_cast<char *>(image.get()), length );
 	if( !is )
 	    return false;
-
+	dirty = false;
 	return true;
 
     }
@@ -84,6 +86,7 @@ namespace SD {
 
         image = std::move( newImage );
         length = size;
+        dirty = false;
 
         state = 0;
         idle = true;
@@ -96,6 +99,14 @@ namespace SD {
         writeCount = 0;
         response.clear();
         return true;
+    }
+
+    bool isDirty(){
+        return dirty;
+    }
+
+    void clearDirty(){
+        dirty = false;
     }
 
     static bool blockAddress( u32 block, u32 &addr ){
@@ -428,8 +439,10 @@ namespace SD {
 	    SPI::spi0In( 0, true );
 	    break;
 	case 12:
-	    if( image && writeAddress < length )
+	    if( image && writeAddress < length ){
 		image[ writeAddress ] = b;
+		dirty = true;
+	    }
 	    writeAddress++;
 	    writeCount--;
 	    if( !writeCount )

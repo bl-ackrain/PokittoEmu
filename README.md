@@ -13,8 +13,7 @@ The development library can be found at the [PokittoLib](https://github.com/pixe
 | `src/` | Emulator core, native SDL2 frontend, and WASM exports |
 | `assets/` | Demo ROMs (`file.bin`, `file_gb.bin`), icon, desktop entry |
 | `build/` | CMake build directories (git-ignored except `.gitkeep`) |
-| `web/` | Zero-build ES module web frontend (Phase 3) |
-| `emscripten/` | Legacy Pages staging directory |
+| `web/` | Zero-build ES module web frontend (HTML, CSS, JS + generated `wasm/` and `assets/`) |
 | `plan.md` | Modernization roadmap (WASM-first) |
 
 ---
@@ -96,6 +95,8 @@ build/wasm/PokittoEmu.js
 build/wasm/PokittoEmu.wasm
 ```
 
+The post-build step also copies the generated `PokittoEmu.js`/`PokittoEmu.wasm` into `web/wasm/` and the demo `assets/file.bin` into `web/assets/`, so `web/` is ready to serve immediately after building.
+
 If the preset cannot locate the toolchain, configure explicitly:
 
 ```powershell
@@ -164,33 +165,37 @@ cmake --build build/native-min
 
 ---
 
-## Testing
+## Web Frontend
 
-### WebAssembly smoke test
-
-ES modules and `.wasm` cannot be loaded from `file://`; serve the build directory over HTTP:
+The browser build is a zero-build, native ES module frontend in `web/` (no bundler, no Node.js build step). After building the `wasm` preset, serve `web/` over HTTP:
 
 ```sh
-python -m http.server 8080 --directory build/wasm
+python -m http.server 8080 --directory web
 ```
 
-Create `build/wasm/test.html` for a quick module check:
+Then open <http://localhost:8080/>. The demo ROM (`assets/file.bin`) loads automatically.
 
-```html
-<!doctype html>
-<script type="module">
-  import createPokitto from './PokittoEmu.js';
-  const mod = await createPokitto();
-  const ptr = mod._emu_alloc(1024);
-  console.log('allocated at', ptr);
-  mod._emu_free(ptr);
-  console.log('ok');
-</script>
-```
+> ES modules, AudioWorklet, and `.wasm` cannot be loaded from `file://`; always use an HTTP(S) server. GitHub Pages deploys the same `web/` directory via CI.
 
-Open `http://localhost:8080/test.html` and check the browser console.
+### Web controls and features
 
-> **Current status (Phase 1):** the WASM target is a pure core build with placeholder exports (`emu_alloc`, `emu_free`). The playable web frontend and core API are implemented in Phases 2–3. The legacy `emscripten/index.html` is not yet compatible with the new WASM build.
+- **ROM loading**: use the **Load ROM** button or drag and drop a `.bin`, `.pop`, or `.zip` file onto the page. Archives are unpacked in the browser and their contents become the emulated SD card; the `.bin`/`.pop` ROM inside is booted automatically.
+- **URL loading**: append `?url=https://example.com/game.bin` (or `?file=...`) to fetch a ROM with CORS. If the server blocks cross-origin requests, the page shows a CORS hint; download the file and drop it instead.
+- **Keyboard**: Arrow keys or `I`/`J`/`K`/`L` for the D-pad, `A` for A, `S`/`B` for B, `D`/`C` for C, `F` for Flash.
+- **Gamepad**: connected gamepads map buttons 0–3 to A/B/C/Flash and the left stick to the D-pad.
+- **Touch**: on-screen D-pad, A/B/C, and Flash buttons appear on touch devices and narrow screens.
+- **Audio**: sound starts after the first click/key press/tap (browser AudioContext unlock). Use **Enable Sound**/mute button and the volume slider.
+- **Display**: Canvas2D RGB565 rendering with nearest-neighbor scaling, **Scale: Integer**/Fit aspect-locked scaling, optional **Scale2x**, **Fullscreen**, and **Screenshot** PNG download.
+- **Saves**: dirty EEPROM and modified SD card images are auto-saved to IndexedDB (keyed by ROM hash + name) and restored when the same ROM is loaded again. The **Saves** panel provides manual EEPROM/SD image download/upload and deleting stored saves.
+- **Controls**: **Reset**, **Pause**/**Resume**.
+
+Browser support requires ES modules, `AudioWorklet`, `DecompressionStream('deflate-raw')` for compressed `.zip`/`.pop` archives (stored archives work without it), and IndexedDB for automatic saves.
+
+## Testing
+
+### Web frontend smoke tests
+
+The repository CI deploys `web/` to GitHub Pages. For a quick local check, serve `web/` as above, load the demo ROM, confirm the display renders and audio unlocks after a click, and drop a `.zip` with a `.bin` and extra data files to verify SD-card extraction.
 
 ### Native smoke test
 

@@ -97,12 +97,15 @@ DRESULT disk_ioctl (
 
 } // namespace YAPFS
 
-void initYAPFS(std::vector<uint8_t>& storage) {
+bool initYAPFS(std::vector<uint8_t>& storage) {
     YAPFS::storage = &storage;
     if (auto error = YAPFS::f_mount(0, &YAPFS::_fs)) {
         std::cout << "Could not mount storage " << error << std::endl;
+        return false;
     }
     if (auto error = YAPFS::f_mkfs(0, 1, 0)) {
         std::cout << "Could not make fs " << error << std::endl;
+        return false;
     }
+    return true;
 }

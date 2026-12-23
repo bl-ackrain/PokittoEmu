@@ -32,10 +32,10 @@ jobs:
       run: cmake --build --preset wasm
     - name: Stage Pages site
       run: |
-        mkdir -p site
-        cp emscripten/index.html site/index.html
-        cp build/wasm/PokittoEmu.js site/
-        cp build/wasm/PokittoEmu.wasm site/
+        cp -r web site
+        mkdir -p site/wasm site/assets
+        cp build/wasm/PokittoEmu.js build/wasm/PokittoEmu.wasm site/wasm/
+        cp assets/file.bin site/assets/file.bin
     - name: Upload artifact
       uses: actions/upload-pages-artifact@v3
       with:

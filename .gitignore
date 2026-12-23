@@ -4,4 +4,6 @@ BUILD
 ONLINE
 build/*
 !build/.gitkeep
+web/wasm/
+web/assets/
 *~
