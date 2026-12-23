@@ -436,7 +436,12 @@ async function replaceMachine() {
   }
   if (input) {
     input.emulator = emulator;
-    input.resetForNewMachine();
+    if (typeof input.resetForNewMachine === 'function') {
+      input.resetForNewMachine();
+    } else {
+      // Older cached input.js without the reset helper.
+      input.releaseAll();
+    }
   }
 }
 
