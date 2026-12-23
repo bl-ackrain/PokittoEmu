@@ -160,13 +160,14 @@ namespace SD {
 
     void stubCommand( u32 arg ){
 	
-	std::cout << "Unknown SD command "
-		  << std::dec
-		  << command
-		  << " arg: "
-		  << std::hex
-		  << arg
-		  << std::endl;
+	if( verbose )
+	    std::cout << "Unknown SD command "
+		      << std::dec
+		      << command
+		      << " arg: "
+		      << std::hex
+		      << arg
+		      << std::endl;
 	
 	response = std::vector<u8>{4};
     }
