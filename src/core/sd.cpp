@@ -87,7 +87,11 @@ namespace SD {
         image = std::move( newImage );
         length = size;
         dirty = false;
+        reset();
+        return true;
+    }
 
+    void reset(){
         state = 0;
         idle = true;
         checkCRC = true;
@@ -98,7 +102,6 @@ namespace SD {
         writeAddress = ~0u;
         writeCount = 0;
         response.clear();
-        return true;
     }
 
     bool isDirty(){

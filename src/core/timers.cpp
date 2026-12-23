@@ -31,6 +31,14 @@ namespace TIMERS {
 	    CR2;
         s32 PC, PR;
 
+	// Power-on state of the timer registers.
+	void reset(){
+	    IR = TCR = TC = MCR = 0;
+	    MR0 = MR1 = MR2 = MR3 = 0;
+	    CCR = CR0 = CR1 = CR2 = 0;
+	    PC = PR = 0;
+	}
+
 	u32 tick( u32 delta ){
             u32 tti = 128;
 	    
@@ -328,6 +336,14 @@ namespace TIMERS {
 
     void init(){
 	lastTick = 0;
+
+	// Clear everything a previous game may have configured (match values,
+	// interrupt enables, running counters), including the SysTick timer.
+	B0.reset();
+	B1.reset();
+	sys.CSR = 0;
+	sys.RVR = 0;
+	sys.CVR = 0;
 	sys.CALIB = 4;
 	
 /* * /

@@ -15,6 +15,8 @@ namespace SD {
     void flush();
     bool loadImage( const u8* data, u32 size );
     void write( u32 v );
+    // Reset the card protocol state machine (keeps the current image).
+    void reset();
     bool isDirty();
     void clearDirty();
     extern bool enabled;

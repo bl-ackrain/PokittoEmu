@@ -7,6 +7,7 @@ namespace SPI {
 
     extern MMU::Layout spi0Layout, spi1Layout;
 
+    void init();
     void spi0In( u32, bool clear=false );
     void spi1In( u32 );
 

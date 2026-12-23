@@ -10,6 +10,7 @@
 #include "core/gpio.hpp"
 #include "core/loadBin.hpp"
 #include "core/mmu.hpp"
+#include "core/rtc.hpp"
 #include "core/screen.hpp"
 #include "core/sd.hpp"
 #include "core/spi.hpp"
@@ -62,6 +63,27 @@ void runCycles(u64 cycles) {
     }
 }
 
+// Power-on reset of every emulated subsystem. EEPROM and the SD card image
+// are storage and are intentionally preserved.
+void coldBoot() {
+    MMU::init();
+    std::memset(MMU::sram, 0, sizeof(MMU::sram));
+    std::memset(MMU::sram1, 0, sizeof(MMU::sram1));
+    std::memset(MMU::usbsram, 0, sizeof(MMU::usbsram));
+
+    SCREEN::LCD = framebuffer;
+    SCREEN::LCDReset();
+    clearFramebuffer();
+
+    SPI::init();
+    SD::reset();
+    RTC::init();
+
+    CPU::init();
+    CPU::reset();
+    AUDIO::reset();
+}
+
 } // namespace
 
 extern "C" {
@@ -91,9 +113,7 @@ void emu_reset(void) {
     if (!initialized)
         return;
 
-    CPU::reset();
-    SCREEN::LCDReset();
-    AUDIO::reset();
+    coldBoot();
     paused = false;
     resetTiming();
 }
@@ -150,14 +170,9 @@ bool emu_load_rom(const uint8_t* data, uint32_t size) {
 
     romLoaded = true;
 
-    // Start from a clean machine: clear all RAM (a previous game may have left
-    // it in a stuck state) and reset the CPU and peripherals. The EEPROM and
-    // the SD card image are preserved; the frontend restores them afterwards.
-    std::memset(MMU::sram, 0, sizeof(MMU::sram));
-    std::memset(MMU::sram1, 0, sizeof(MMU::sram1));
-    std::memset(MMU::usbsram, 0, sizeof(MMU::usbsram));
+    // Start from a clean machine: a previous game may have left the emulated
+    // hardware in a stuck state. Storage (EEPROM, SD image) is preserved.
     emu_reset();
-    clearFramebuffer();
     return true;
 }
 

@@ -28,6 +28,18 @@ u32 V = false;
 u32 vblank = false;
 
 
+u8 stubId;
+void stub( u16 D ){
+    if( verbose )
+	std::cout << "ST7775 Stub "
+		  << std::hex
+		  << u32(stubId)
+		  << std::endl;
+}
+
+void (*cmd)( u16 D ) = stub;
+
+
 void LCDReset(){
     
     if( verbose )
@@ -43,18 +55,8 @@ void LCDReset(){
     colDelta = 1;
     dirty = true;
     V = false;
+    cmd = stub;
 }
-
-u8 stubId;
-void stub( u16 D ){
-    if( verbose )
-	std::cout << "ST7775 Stub "
-		  << std::hex
-		  << u32(stubId)
-		  << std::endl;
-}
-
-void (*cmd)( u16 D ) = stub;
 
 
 void cmd03( u16 D ){ // Entry Mode
