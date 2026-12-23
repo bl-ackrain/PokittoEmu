@@ -1,183 +1,231 @@
-#include <iostream>
+#include <cmath>
+#include <cstring>
+#include <atomic>
 #include "types.hpp"
 #include "audio.hpp"
-#include "gpio.hpp"
 #include "cpu.hpp"
+#include "mmu.hpp"
 #include "sys.hpp"
 
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_audio.h>
-#include <thread>
-#include <atomic>
-#include <fstream>
+namespace {
 
-static constexpr u32 FREQ = 22050;
-static constexpr f32 iFREQ = 1.0f / FREQ;
-static constexpr u32 BUFFSIZE = 1<<15;
-static constexpr u32 BUFFMASK = BUFFSIZE - 1;
-static u8 dataRing[BUFFSIZE];
-static f32 deltaRing[BUFFSIZE];
-volatile std::atomic<u32> start=0, end=0, size=0;
-static u32 b = 128;
-bool audioPaused;
-static SDL_AudioSpec want;
-static SDL_AudioSpec have;
+constexpr u32 BUFFSIZE = 1 << 15;
+constexpr u32 BUFFMASK = BUFFSIZE - 1;
 
-static void audioCallback( void *data, unsigned char *stream, int len ){
-    f32 err = 0;
-    for( int i=0; i<len; ++i ){
-        if(size < len){
-            for( ; i<len; ++i ){
-                stream[i] = b;
-            }
-            return;
-        }
+u8 dataRing[BUFFSIZE];
+f32 deltaRing[BUFFSIZE];
 
-        while(size){
-            f32 d = (deltaRing[start] + err) - iFREQ;
-            if(d > 0){
-                deltaRing[start] = d;
-                err = 0;
-                break;
-            }
-            b = dataRing[start];
-            err = -d;
-            start = (start + 1) & BUFFMASK;
-            size--;
-        }
+std::atomic<u32> ringStart{0};
+std::atomic<u32> ringEnd{0};
+std::atomic<u32> ringSize{0};
 
-        stream[i] = b;
-    }
+u32 outputSampleRate = 22050;
+f32 outputDelta = 1.0f / 22050.0f;
+u8 lastLevel = 128;
+f32 resampleError = 0.0f;
+
+enum class HLEState {
+    detect,
+    disabled,
+    enabled
+};
+
+HLEState hleState = HLEState::detect;
+u32 irqAddress = 0;
+u32 hleFrequency = 0;
+std::atomic<bool> hleEnabled{false};
+std::atomic<u8*> hleBuffer{nullptr};
+std::atomic<u32*> hlePlayhead{nullptr};
+f32 hlePhase = 0.0f;
+
+u32 prevData = ~0u;
+u64 prevTicks = 0;
+
+u32 clockHz() {
+    return SYS::SYSPLLCTRL == 0x25 ? 72000000u : 45000000u;
 }
 
+u8* mapAddress(u32 v, u32 length) {
+    const u64 addr = v;
+    const u64 end = addr + length;
+    if (end < addr)
+        return nullptr; // overflow
+
+    if (end <= sizeof(MMU::flash))
+        return MMU::flash + v;
+
+    if (addr >= 0x10000000 && end <= 0x10000000ull + sizeof(MMU::sram))
+        return MMU::sram + (v - 0x10000000);
+
+    if (addr >= 0x20000000 && end <= 0x20000000ull + sizeof(MMU::sram1))
+        return MMU::sram1 + (v - 0x20000000);
+
+    if (addr >= 0x20004000 && end <= 0x20004000ull + sizeof(MMU::usbsram))
+        return MMU::usbsram + (v - 0x20004000);
+
+    return nullptr;
+}
+
+} // namespace
+
 namespace AUDIO {
-    SDL_AudioDeviceID dev;
-    u32 prevData = ~0;
-    u64 prevTicks = 0;
 
-
-    enum class HLEState {
-        detect,
-        disabled,
-        enabled
-    } hleState = HLEState::detect;
-    u32 irqChecksum = 0;
-    u32 irqAddress = 0;
-    u8* libAudioBufferAddr = nullptr;
-    u32* libAudioPlayheadAddr = nullptr;
-
-    void update(){
-        if(CPU::cpuTotalTicks - prevTicks > 1000)
-            write(prevData);
+    bool init(u32 sampleRate) {
+        if (sampleRate == 0)
+            sampleRate = 22050;
+        outputSampleRate = sampleRate;
+        outputDelta = 1.0f / f32(outputSampleRate);
+        reset();
+        return true;
     }
-    
-    void write(u8 data){
-        if (hleState == HLEState::enabled)
+
+    void reset() {
+        ringStart.store(0, std::memory_order_relaxed);
+        ringEnd.store(0, std::memory_order_relaxed);
+        ringSize.store(0, std::memory_order_relaxed);
+        lastLevel = 128;
+        resampleError = 0.0f;
+
+        hleState = HLEState::detect;
+        irqAddress = 0;
+        hleFrequency = 0;
+        hleEnabled.store(false, std::memory_order_release);
+        hleBuffer.store(nullptr, std::memory_order_release);
+        hlePlayhead.store(nullptr, std::memory_order_release);
+        hlePhase = 0.0f;
+
+        prevData = ~0u;
+        prevTicks = 0;
+    }
+
+    u32 sampleRate() {
+        return outputSampleRate;
+    }
+
+    void update() {
+        if (CPU::cpuTotalTicks - prevTicks > 1000)
+            write(u8(prevData));
+    }
+
+    void write(u8 data) {
+        if (hleEnabled.load(std::memory_order_acquire))
             return;
 
-        // if( data == prevData ){
-        //     return;
-        // }
         prevData = data;
 
-        f32 clock = SYS::SYSPLLCTRL == 0x25 ? 72000000 : 45000000;
-        f32 delta = f32(CPU::cpuTotalTicks - prevTicks) / clock;
+        const f32 delta = f32(CPU::cpuTotalTicks - prevTicks) / f32(clockHz());
         prevTicks = CPU::cpuTotalTicks;
 
-        deltaRing[end] = delta;
-        dataRing[end] = data;
+        const u32 e = ringEnd.load(std::memory_order_relaxed);
+        deltaRing[e] = delta;
+        dataRing[e] = data;
 
-        end = (end+1) & BUFFMASK;
-        if( start == end ){
-            start = (start+1) & BUFFMASK;
+        const u32 next = (e + 1) & BUFFMASK;
+        ringEnd.store(next, std::memory_order_release);
+
+        if (ringSize.load(std::memory_order_relaxed) == BUFFSIZE) {
+            // Full: drop the oldest queued event.
+            ringStart.store((ringStart.load(std::memory_order_relaxed) + 1) & BUFFMASK,
+                            std::memory_order_release);
         } else {
-            size++;
+            ringSize.fetch_add(1, std::memory_order_release);
         }
     }
-
-    u8* address(u32 v) {
-        if (v < sizeof(MMU::flash))
-            return MMU::flash + v;
-
-        if (v >= 0x10000000 && v < 0x10000000 + sizeof(MMU::sram))
-            return MMU::sram + v - 0x10000000;
-
-        if (v >= 0x20000000 && v < 0x20000000 + sizeof(MMU::sram1))
-            return MMU::sram1 + v - 0x20000000;
-
-        if (v >= 0x20004000 && v < 0x20004000 + sizeof(MMU::usbsram))
-            return MMU::usbsram + v - 0x20004000;
-
-        return nullptr;
-    }
-
-    std::ofstream out{"log.txt"};
 
     void checkHLE(u32 rate) {
-        auto timerIRQ = MMU::read32(SYS::VTOR+(34<<2));
-        if (hleState != HLEState::detect) {
-            if (irqAddress == timerIRQ)
-                return;
-        }
+        const u32 timerIRQ = MMU::read32(SYS::VTOR + (34 << 2));
+        if (hleState != HLEState::detect && irqAddress == timerIRQ)
+            return;
 
         hleState = HLEState::disabled;
+        hleEnabled.store(false, std::memory_order_release);
 
         irqAddress = timerIRQ;
-        irqChecksum = 0;
+        u32 irqChecksum = 0;
         for (u32 i = 0; i < 10; ++i)
             irqChecksum += MMU::read32(timerIRQ + (i << 2));
 
-        if (irqChecksum != 0x32a90803)
+        if (irqChecksum != 0x32a90803 || rate == 0)
             return;
 
-        auto vbuffer = MMU::read32(timerIRQ + 0x70 - 1);
-        auto vplay = MMU::read32(timerIRQ + 0x6c - 1);
-        libAudioBufferAddr = address(vbuffer);
-        libAudioPlayheadAddr = (u32*) address(vplay);
+        const u32 vbuffer = MMU::read32(timerIRQ + 0x70 - 1);
+        const u32 vplay = MMU::read32(timerIRQ + 0x6c - 1);
 
-        if (!libAudioBufferAddr || !libAudioPlayheadAddr)
+        if ((vplay & 3) != 0)
             return;
 
+        u8* bufferPtr = mapAddress(vbuffer, 1024);
+        u8* playPtr = mapAddress(vplay, 4);
+        if (!bufferPtr || !playPtr)
+            return;
+
+        const u32 sampleFreq = clockHz() / rate;
+        if (sampleFreq == 0)
+            return;
+
+        hleFrequency = sampleFreq;
+        hleBuffer.store(bufferPtr, std::memory_order_release);
+        hlePlayhead.store(reinterpret_cast<u32*>(playPtr), std::memory_order_release);
+        hlePhase = 0.0f;
+        hleEnabled.store(true, std::memory_order_release);
         hleState = HLEState::enabled;
-
-        SDL_PauseAudioDevice(dev, 1);
-        SDL_CloseAudioDevice(dev);
-
-        SDL_AudioSpec wanted;
-        SDL_zero(wanted);
-        wanted.freq = (SYS::SYSPLLCTRL == 0x25 ? 72000000 : 45000000) / rate;
-        wanted.format = AUDIO_U8;
-        wanted.channels = 1;
-        wanted.samples = 512;
-        wanted.callback = +[](void*, u8* stream, int len){
-            auto src = libAudioBufferAddr + 512 * ((libAudioPlayheadAddr[0] >> 9) & 1);
-            memcpy(stream, src, len);
-            // memset(src, 127, len);
-        };
-
-        dev = SDL_OpenAudioDevice(NULL, 0, &wanted, NULL, 0);
-        SDL_PauseAudioDevice(dev, 0);
     }
 
-    bool init(u32 hz){
-        SDL_zero(want);
-        want.freq = FREQ;
-        want.format = AUDIO_U8;
-        want.channels = 1;
-        want.samples = 1024;
-        want.callback = audioCallback;
-        dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
-        if( dev == 0 ){
-            std::cerr << "Error initializing audio: " << dev << std::endl;
-            return false;
+    u32 read(u8* out, u32 frames) {
+        if (!out || frames == 0)
+            return 0;
+
+        if (hleEnabled.load(std::memory_order_acquire)) {
+            u8* bufferPtr = hleBuffer.load(std::memory_order_acquire);
+            u32* playPtr = hlePlayhead.load(std::memory_order_acquire);
+            if (bufferPtr && playPtr) {
+                const f32 step = f32(hleFrequency) / f32(outputSampleRate);
+                if (step > 0.0f) {
+                    u32 playhead = 0;
+                    std::memcpy(&playhead, playPtr, sizeof(playhead));
+                    const u8* src = bufferPtr + 512 * ((playhead >> 9) & 1);
+
+                    for (u32 i = 0; i < frames; ++i) {
+                        while (hlePhase >= 512.0f) {
+                            std::memcpy(&playhead, playPtr, sizeof(playhead));
+                            src = bufferPtr + 512 * ((playhead >> 9) & 1);
+                            hlePhase -= 512.0f;
+                        }
+                        const u32 index = u32(hlePhase);
+                        out[i] = src[index];
+                        hlePhase += step;
+                    }
+                    return frames;
+                }
+            }
         }
 
-        SDL_PauseAudioDevice(dev, 0);
+        u32 start = ringStart.load(std::memory_order_acquire);
+        u32 pending = ringSize.load(std::memory_order_acquire);
+        const u32 initialPending = pending;
+        f32 err = resampleError;
 
-        atexit([](){
-                SDL_CloseAudioDevice(dev);
-            });
+        for (u32 i = 0; i < frames; ++i) {
+            while (pending > 0) {
+                const f32 d = (deltaRing[start] + err) - outputDelta;
+                if (d > 0.0f) {
+                    deltaRing[start] = d;
+                    err = 0.0f;
+                    break;
+                }
+                lastLevel = dataRing[start];
+                err = -d;
+                start = (start + 1) & BUFFMASK;
+                pending--;
+            }
+            out[i] = lastLevel;
+        }
 
-        return true;
+        ringStart.store(start, std::memory_order_release);
+        const u32 consumed = initialPending - pending;
+        if (consumed)
+            ringSize.fetch_sub(consumed, std::memory_order_release);
+        resampleError = err;
+        return frames;
     }
 }

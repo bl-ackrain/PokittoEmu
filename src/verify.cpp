@@ -1,12 +1,3 @@
-#if !defined(__linux__) || defined(__EMSCRIPTEN__)
-
-namespace VERIFY {
-    void init(){}
-    void update(){}
-}
-
-#else
-
 #include <iostream>
 #include <cstdio>
 #include <numeric>
@@ -271,5 +262,3 @@ namespace VERIFY {
     }
     
 }
-
-#endif

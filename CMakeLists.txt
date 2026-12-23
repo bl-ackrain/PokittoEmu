@@ -13,6 +13,18 @@ option(POKITTO_ENABLE_VERIFY "Enable verifier (Linux native only)" ON)
 option(POKITTO_ENABLE_LIBARCHIVE "Enable archive (.zip/.pop) extraction via libarchive (native)" ON)
 option(POKITTO_WASM_SIMD "Enable WebAssembly 128-bit SIMD (-msimd128)" OFF)
 
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(POKITTO_ENABLE_VERIFY OFF)
+endif()
+
+if(EMSCRIPTEN)
+    set(POKITTO_ENABLE_GDB OFF)
+    set(POKITTO_ENABLE_PEX OFF)
+    set(POKITTO_ENABLE_PROF OFF)
+    set(POKITTO_ENABLE_VERIFY OFF)
+    set(POKITTO_ENABLE_LIBARCHIVE OFF)
+endif()
+
 if(POKITTO_ENABLE_GDB)
     set(POKITTO_DEFS ${POKITTO_DEFS} POKITTO_ENABLE_GDB)
 endif()
@@ -34,7 +46,9 @@ endif()
 # ---------------------------------------------------------------------------
 add_library(pokitto_core STATIC
     src/adc.cpp
+    src/audio.cpp
     src/cpu.cpp
+    src/emulator.cpp
     src/gpio.cpp
     src/iap.cpp
     src/iocon.cpp
@@ -88,8 +102,8 @@ if(EMSCRIPTEN)
         -sEXPORT_ES6=1
         -sENVIRONMENT=web
         -sALLOW_MEMORY_GROWTH=1
-        "-sEXPORTED_FUNCTIONS=['_emu_alloc','_emu_free']"
-        "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap']"
+        "-sEXPORTED_FUNCTIONS=['_emu_alloc','_emu_free','_emu_init','_emu_reset','_emu_step_frame','_emu_set_paused','_emu_is_paused','_emu_load_rom','_emu_is_rom_loaded','_emu_set_button','_emu_set_axis','_emu_framebuffer_ptr','_emu_framebuffer_width','_emu_framebuffer_height','_emu_is_frame_dirty','_emu_clear_frame_dirty','_emu_framebuffer_to_rgba','_emu_audio_init','_emu_audio_read','_emu_audio_reset','_emu_audio_sample_rate','_emu_get_eeprom_ptr','_emu_get_eeprom_size','_emu_is_eeprom_dirty','_emu_clear_eeprom_dirty','_emu_load_sd_image','_emu_get_sd_image_ptr','_emu_get_sd_image_size']"
+        "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','HEAPU8','HEAPU16','HEAPU32','HEAP32']"
     )
 
     if(POKITTO_WASM_SIMD)
@@ -133,9 +147,8 @@ else()
         message(FATAL_ERROR "SDL2_net not found")
     endif()
 
-    # Note: src/audio.cpp still includes SDL2 until Phase 2 decouples audio.
     set(NATIVE_SOURCES
-        src/audio.cpp
+        src/audio_sdl.cpp
         src/main.cpp
         src/scale2x.cpp
         src/sdl.cpp
@@ -158,7 +171,6 @@ else()
         find_package(LibArchive REQUIRED)
         list(APPEND NATIVE_SOURCES src/zip2fat.cpp)
     endif()
-
     add_executable(PokittoEmu ${NATIVE_SOURCES})
     target_link_libraries(PokittoEmu PRIVATE
         pokitto_core

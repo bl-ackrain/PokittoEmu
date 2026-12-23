@@ -1,69 +1,94 @@
-#include <exception>
-#include <string>
-#include <regex>
-#include <iostream>
-#include <fstream>
-#include <chrono>
-#include <thread>
-#include <mutex>
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <vector>
+
 #include "cpu.hpp"
+#include "loadBin.hpp"
 #include "sys.hpp"
 #include "state.hpp"
 
-bool loadBin( const std::string &fileName ){
-    FILE *fp = fopen( fileName.c_str(), "rb" );
-    if( !fp ) return false;
+namespace {
 
-    struct {
-	uint32_t id, size;
-    } header;
-    uint32_t targetAddr = SYS::vtorReset;
+struct BinHeader {
+    uint32_t id;
+    uint32_t size;
+};
 
-    while( fread( &header, sizeof(header), 1, fp ) == 1 ){
-	
-	if( header.id > 0x10000000 ){
-	    fseek( fp, -8, SEEK_CUR );
-	    !fread(
-		MMU::flash + targetAddr,
-		1,
-		sizeof(MMU::flash) - targetAddr,
-		fp
-		);
+constexpr u32 kFlashSize = sizeof(MMU::flash);
 
-	    break;
-	}
+bool loadFlashBytes(const uint8_t* data, size_t size) {
+    const u32 targetAddr = SYS::vtorReset;
+    if (targetAddr >= kFlashSize)
+        return false;
 
-	fseek( fp, header.size, SEEK_CUR );
-	
-    }
+    const size_t space = kFlashSize - targetAddr;
+    const size_t count = std::min(size, space);
+    if (count == 0)
+        return false;
 
-    fclose(fp);
-
+    std::memcpy(MMU::flash + targetAddr, data, count);
     return true;
 }
 
-bool loadBin( const std::vector<uint8_t> &file ){
-    struct {
-	uint32_t id, size;
-    } header;
-    uint32_t targetAddr = SYS::vtorReset;
-    uint32_t cursor = 0;
-    uint32_t max = file.size();
+} // namespace
 
-    while(cursor < max - sizeof(header)){
-	memcpy(&header, &file[cursor], sizeof(header));
+bool loadBin(const std::string& fileName) {
+    FILE* fp = std::fopen(fileName.c_str(), "rb");
+    if (!fp)
+        return false;
 
-	if( header.id > 0x10000000 ){
-	    memcpy(
-		MMU::flash + targetAddr,
-                &file[cursor],
-		sizeof(MMU::flash) - targetAddr
-		);
-	    break;
-	}
+    BinHeader header{};
+    bool loaded = false;
 
-        cursor += sizeof(header);
+    while (std::fread(&header, sizeof(header), 1, fp) == 1) {
+        if (header.id > 0x10000000) {
+            if (std::fseek(fp, -8, SEEK_CUR) != 0)
+                break;
+
+            const u32 targetAddr = SYS::vtorReset;
+            if (targetAddr >= kFlashSize)
+                break;
+
+            const size_t space = kFlashSize - targetAddr;
+            const size_t n = std::fread(MMU::flash + targetAddr, 1, space, fp);
+            loaded = n > 0;
+            break;
+        }
+
+        if (std::fseek(fp, long(header.size), SEEK_CUR) != 0)
+            break;
+    }
+
+    std::fclose(fp);
+    return loaded;
+}
+
+bool loadBin(const uint8_t* data, size_t size) {
+    if (!data || size == 0)
+        return false;
+
+    const u64 fileSize = size;
+    u64 cursor = 0;
+
+    while (cursor + sizeof(BinHeader) <= fileSize) {
+        BinHeader header{};
+        std::memcpy(&header, &data[cursor], sizeof(header));
+
+        if (header.id > 0x10000000) {
+            return loadFlashBytes(&data[cursor], size_t(fileSize - cursor));
+        }
+
+        cursor += sizeof(BinHeader);
+        if (header.size > fileSize - cursor)
+            return false;
         cursor += header.size;
     }
-    return true;
+
+    return false;
+}
+
+bool loadBin(const std::vector<uint8_t>& file) {
+    return loadBin(file.data(), file.size());
 }

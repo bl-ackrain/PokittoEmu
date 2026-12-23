@@ -17,14 +17,11 @@
 #include "state.hpp"
 #include "pex.hpp"
 #include "audio.hpp"
-#include "zip2fat.hpp"
-
-#ifndef __EMSCRIPTEN__
+#include "audio_sdl.hpp"
+#include "loadBin.hpp"
 #include "verify.hpp"
 #include "prof.hpp"
-#else
-#include <emscripten/emscripten.h>
-#endif
+#include "zip2fat.hpp"
 #include "gdb.hpp"
 
 #include "./sdl.hpp"
@@ -37,7 +34,7 @@ static std::chrono::time_point<std::chrono::high_resolution_clock> start;
 
 bool verifier = false,
     autorec = false;
-u32 verbose;
+extern u32 verbose;
 u32 audioSampleRate = 8000;
 u16 debuggerPort = 0,
     pexPort = 0,
@@ -47,7 +44,6 @@ SDL *sdl;
 
 uint8_t rgba[220*176*4];
 
-bool loadBin( const std::string &fileName );
 bool loadEeprom( const std::string &fileName );
 void writeEeprom( const std::string &fileName );
 
@@ -176,11 +172,9 @@ void loop( void *_sdl ){
     SDL &sdl = *(SDL *)_sdl;
 
     sdl.emitEvents();
-    
-#ifndef __EMSCRIPTEN__
+
     GDB::update();
     VERIFY::update();
-#endif
 
     switch( emustate ){
     case EmuState::JUST_STOPPED:
@@ -200,20 +194,16 @@ void loop( void *_sdl ){
                 delta = 100000;
             }
             if (delta < 11000) {
-#if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
                 std::this_thread::sleep_for(1ms);
-#endif
             } else {
                 prevTime = now;
                 u32 max = (SYS::SYSPLLCTRL == 0x25 ? 72 : 45) * delta;
-            
+
                 for( u32 opcount=0; opcount<max && emustate == EmuState::RUNNING; ){
                     u32 tti = max-opcount;
                     tti = std::min( tti, SYS::update() );
                     tti = std::min( tti, TIMERS::update() );
-#ifndef __EMSCRIPTEN__
                     tti = std::min( tti, PEX::update() );
-#endif
                     auto ticks = CPU::cpuTotalTicks;
                     CPU::cpuNextEvent = CPU::cpuTotalTicks + tti;
                     CPU::thumbExecute();
@@ -232,40 +222,27 @@ void loop( void *_sdl ){
 	break;
 
     case EmuState::STEP:
-		
-#ifndef __EMSCRIPTEN__
 	GPIO::update();
 	CPU::cpuNextEvent = CPU::cpuTotalTicks + 1;
 	CPU::thumbExecute();
 	TIMERS::update();
 	GDB::interrupt();
-#endif
-		
+
 	break;
-		
+
     }
 
     // SCREEN::LCD[ 1*220+1 ] = CPU::cpuTotalTicks;
 
-#ifndef __EMSCRIPTEN__
-	    
     if( emustate != EmuState::RUNNING ){
 	std::this_thread::sleep_for( 10ms );
     }
-    
-#endif
-    
+
 }
 
 void drawLoop( void *_sdl ){
     ((SDL*)_sdl)->draw();
     ((SDL*)_sdl)->checkEvents();
-}
-
-void drawAndCpuLoop( void *_sdl ){
-    ((SDL*)_sdl)->draw();
-    ((SDL*)_sdl)->checkEvents();
-    loop( _sdl );
 }
 
 std::thread cputhread;
@@ -292,13 +269,10 @@ int main( int argc, char * argv[] ){
         eepromPath = std::regex_replace( srcPath, std::regex(R"(\.[a-z]*$)", std::regex_constants::icase), ".eeprom");
         loadEeprom( eepromPath );
 
-	#ifndef __EMSCRIPTEN__
-
 	if( debuggerPort && !GDB::init( debuggerPort ) )
 	    throw InitError("\\o/");
         if( pexPort && !PEX::init( pexPort ) )
 	    throw InitError("\\o/");
-	#endif
 
         MMU::init();
         if( !SD::init( imgPath, outImgPath ) ){
@@ -313,13 +287,11 @@ int main( int argc, char * argv[] ){
         CPU::init();
         CPU::reset();
 
-	#ifndef __EMSCRIPTEN__
 	if( profiler )
 	    PROF::init( profiler == 2 );
 
 	if( verifier )
 	    VERIFY::init();
-	#endif
 
 	if( autorec )
 	    sdl.toggleRecording();
@@ -327,8 +299,7 @@ int main( int argc, char * argv[] ){
         start = std::chrono::high_resolution_clock::now();
 
         AUDIO::init(audioSampleRate);
-
-	#ifndef __EMSCRIPTEN__
+        AUDIO_SDL::init(audioSampleRate);
 
 	cputhread = std::thread( []( void *sdl ){
 		while( !hasQuit )
@@ -341,22 +312,9 @@ int main( int argc, char * argv[] ){
 
 	cputhread.join();
 
+        AUDIO_SDL::shutdown();
+        SD::flush();
         writeEeprom(eepromPath);
-	
-	#elif !defined(__EMSCRIPTEN_PTHREADS__)
-
-	emscripten_set_main_loop_arg( drawAndCpuLoop, &sdl, -1, 1 );	
-	
-        #else
-	
-	cputhread = std::thread( []( void *sdl ){
-		while(true){ loop(sdl); }
-	    }, (void *) &sdl );
-	
-	emscripten_set_main_loop_arg( drawLoop, &sdl, -1, 1 );
-	
-        #endif
-
 
         return 0;
     }

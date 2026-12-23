@@ -1,40 +1,29 @@
-#include <exception>
+#include <cstdio>
 #include <string>
-#include <regex>
-#include <iostream>
-#include <fstream>
-#include <chrono>
-#include <thread>
-#include <mutex>
-#include "cpu.hpp"
-#include "sys.hpp"
-#include "state.hpp"
 
-bool loadEeprom( const std::string &fileName ){
-#ifndef __EMSCRIPTEN__
-    FILE *fp = fopen( fileName.c_str(), "rb" );
-    if( !fp ) return false;
+#include "mmu.hpp"
 
-    u32 count = fread( MMU::eeprom, sizeof(MMU::eeprom), 1, fp );
-    fclose(fp);
+bool loadEeprom(const std::string& fileName) {
+    FILE* fp = std::fopen(fileName.c_str(), "rb");
+    if (!fp)
+        return false;
+
+    const size_t count = std::fread(MMU::eeprom, 1, sizeof(MMU::eeprom), fp);
+    std::fclose(fp);
     return count == sizeof(MMU::eeprom);
-#else
-    return false;
-#endif
 }
 
-void writeEeprom( const std::string &fileName ){
-#ifndef __EMSCRIPTEN__
-    if( !MMU::eepromDirty )
+void writeEeprom(const std::string& fileName) {
+    if (!MMU::eepromDirty)
         return;
 
-    FILE *fp = fopen( fileName.c_str(), "wb" );
-    if( !fp )
+    FILE* fp = std::fopen(fileName.c_str(), "wb");
+    if (!fp)
         return;
 
-    fwrite( MMU::eeprom, sizeof(MMU::eeprom), 1, fp );
-    fclose(fp);
+    const size_t written = std::fwrite(MMU::eeprom, 1, sizeof(MMU::eeprom), fp);
+    std::fclose(fp);
 
-    MMU::eepromDirty = false;
-#endif
+    if (written == sizeof(MMU::eeprom))
+        MMU::eepromDirty = false;
 }

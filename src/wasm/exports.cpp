@@ -1,8 +1,10 @@
 #include <cstdint>
 #include <cstdlib>
 
-// Phase 1 placeholder entry points for the SDL2-free WASM target.
-// Full C API (ROM loading, stepping, framebuffer, audio, storage) is wired in Phase 2.
+#include "emulator.hpp"
+
+// Emscripten entry point for JS-side memory helpers. The rest of the emulator
+// C API is implemented in src/emulator.cpp and linked into pokitto_core.
 
 extern "C" {
 
@@ -14,4 +16,4 @@ void emu_free(void* ptr) {
     std::free(ptr);
 }
 
-}
+} // extern "C"

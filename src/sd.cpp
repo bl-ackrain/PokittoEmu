@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <memory>
 #include <vector>
@@ -32,13 +33,6 @@ namespace SD {
 	using std::ios;
 
         SD::outName = outName;
-	atexit([](){
-                   if(SD::outName.empty() || !image )
-                       return;
-                   std::ofstream os(SD::outName.c_str(), ios::binary);
-                   os.write(reinterpret_cast<char *>(&image[0]), length );
-               });
-
 
         if( fileName.empty() ){
             if (!image) {
@@ -54,14 +48,66 @@ namespace SD {
 	    return false;
 
 	is.seekg( 0, ios::end );
-	length = is.tellg();
+	const std::streamoff fileSize = is.tellg();
+	if( fileSize <= 0 ){
+	    is.close();
+	    return false;
+	}
+	length = u32(fileSize);
 	image = std::make_unique<u8[]>( length );
 	
 	is.seekg( 0, ios::beg );
-	is.read( reinterpret_cast<char *>(&image[0]), length );
+	is.read( reinterpret_cast<char *>(image.get()), length );
+	if( !is )
+	    return false;
 
 	return true;
 
+    }
+
+    void flush(){
+        if( outName.empty() || !image || length == 0 )
+            return;
+
+        std::ofstream os( outName.c_str(), std::ios::binary );
+        if( !os.is_open() )
+            return;
+        os.write( reinterpret_cast<const char *>(image.get()), length );
+    }
+
+    bool loadImage( const u8* data, u32 size ){
+        if( !data || size == 0 )
+            return false;
+
+        auto newImage = std::make_unique<u8[]>( size );
+        memcpy( newImage.get(), data, size );
+
+        image = std::move( newImage );
+        length = size;
+
+        state = 0;
+        idle = true;
+        checkCRC = true;
+        command = 0;
+        argument = 0;
+        altCommand = false;
+        resetCounter = 0;
+        writeAddress = ~0u;
+        writeCount = 0;
+        response.clear();
+        return true;
+    }
+
+    static bool blockAddress( u32 block, u32 &addr ){
+        if( !image )
+            return false;
+
+        const u64 offset = u64(block) * 512;
+        if( offset + 512 > u64(length) )
+            return false;
+
+        addr = u32(offset);
+        return true;
     }
 
     u16 crc16[] = {
@@ -158,9 +204,13 @@ namespace SD {
 	[]( u32 arg ){ // 17 - single block read
 	    if( verbose > 1 )
 		std::cout << "Read block" << arg << std::endl;
-	    u32 addr = arg*512;
-	    u16 CRC=0;
+	    u32 addr;
 	    response.clear();
+	    if( !blockAddress(arg, addr) ){
+		response.push_back(0x40); // R1 parameter error
+		return;
+	    }
+	    u16 CRC=0;
 	    response.push_back(0); // R1
 	    response.push_back(~1); // Data Token For 17
 	    for( u32 i=0; i<512; ++i ){
@@ -175,11 +225,16 @@ namespace SD {
 	[]( u32 arg ){ // 18 - multi block read
 	    if( verbose > 1 )
 		std::cout << "Read multi-block " << arg << std::endl;
-	    u32 addr = arg*512;
+	    u32 addr;
+	    response.clear();
+	    if( !blockAddress(arg, addr) ){
+		response.push_back(0x40); // R1 parameter error
+		state = 1;
+		return;
+	    }
 	    nextReadAddress = arg+1;
 	    state = 16;
 	    u16 CRC=0;
-	    response.clear();
 	    response.push_back(0); // R1
 	    response.push_back(~1); // Data Token For 17
 	    for( u32 i=0; i<512; ++i ){
@@ -198,8 +253,14 @@ namespace SD {
 	stubCommand, // 23
 	[]( u32 arg ){ // write block
 	// std::cout << ("Writing to", arg);
+	    u32 addr;
+	    if( !blockAddress(arg, addr) ){
+		response = std::vector<u8>{0x40};
+		state = 1;
+		return;
+	    }
 	    response = std::vector<u8>{0};
-	    writeAddress = arg * 512;
+	    writeAddress = addr;
 	    state = 1;
 	},
 	
@@ -367,7 +428,9 @@ namespace SD {
 	    SPI::spi0In( 0, true );
 	    break;
 	case 12:
-	    image[ writeAddress++ ] = b;
+	    if( image && writeAddress < length )
+		image[ writeAddress ] = b;
+	    writeAddress++;
 	    writeCount--;
 	    if( !writeCount )
 		state++;

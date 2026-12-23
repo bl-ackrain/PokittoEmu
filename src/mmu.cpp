@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <cstring>
 #include "types.hpp"
 #include "cpu.hpp"
@@ -13,7 +14,7 @@
 #include <iostream>
 #include "gdb.hpp"
 
-extern u32 verbose;
+u32 verbose = 0;
 namespace MMU
 {
     bool mute = true;

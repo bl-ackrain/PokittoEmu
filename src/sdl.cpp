@@ -1,10 +1,10 @@
 #include "sdl.hpp"
 #include <math.h>
-#ifndef __EMSCRIPTEN__
+#if defined(POKITTO_ENABLE_GDB) || defined(POKITTO_ENABLE_PEX)
 #include <SDL2/SDL_net.h>
+#endif
 #include <mutex>
 #include <atomic>
-#endif
 #include "./cpu.hpp"
 #include "./gdb.hpp"
 #include "./gpio.hpp"
@@ -118,9 +118,7 @@ SDL::~SDL()
 
 void SDL::toggleRecording(){
     recording = !recording;
-#ifndef __EMSCRIPTEN__
     std::lock_guard<std::mutex> gml(gifmut);
-#endif
 
     if( recording ){
 	gifNum++;
@@ -151,9 +149,7 @@ void SDL::savePNG(){
 void SDL::draw(){
     if( !SCREEN::dirty ){
 	delay+=2;
-	#ifndef __EMSCRIPTEN__
 	std::this_thread::sleep_for( 10ms );
-	#endif
 	return;
     }
     SCREEN::dirty = false;
@@ -174,9 +170,7 @@ void SDL::draw(){
     }
 
     {
-#ifndef __EMSCRIPTEN__
 	std::lock_guard<std::mutex> gml(gifmut);
-#endif
 	if( recording && delay > 4 ){
 
 	    uint8_t *rgbap = rgba;
@@ -217,9 +211,7 @@ void SDL::draw(){
 }
 
 void SDL::emitEvents(){
-#ifndef __EMSCRIPTEN__
     std::lock_guard<std::mutex> lock(eventmut);
-#endif
 
     for( EventHandler ev : eventHandlers ){
         ev();
@@ -241,9 +233,7 @@ void SDL::checkEvents(){
     }
 
     while (SDL_PollEvent(&e)) {
-        #ifndef __EMSCRIPTEN__
 	std::lock_guard<std::mutex> lock(eventmut);
-        #endif
 
         if( e.type == SDL_WINDOWEVENT ){
             if(e.window.event == SDL_WINDOWEVENT_RESIZED){
@@ -415,10 +405,13 @@ void SDL::checkEvents(){
 
 	    case SDLK_F10:
 		eventHandlers.push_back([=](){
+			if( !SD::image || !SD::length )
+			    return;
+
 			std::ofstream os( "dump.img", std::ios::binary );
 
 			if( os.is_open() )
-			    os.write( reinterpret_cast<char *>(&SD::image[0]), SD::length );
+			    os.write( reinterpret_cast<char *>(SD::image.get()), SD::length );
 
 		    });
 		break;
@@ -506,7 +499,7 @@ void SDL::checkEvents(){
     }
 }
 
-#ifndef __EMSCRIPTEN__
+#if defined(POKITTO_ENABLE_GDB) || defined(POKITTO_ENABLE_PEX)
 static std::mutex netmut;
 int NetManager::count = 0;
 using lock = std::lock_guard<std::mutex>;

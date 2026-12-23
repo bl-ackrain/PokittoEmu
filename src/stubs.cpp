@@ -33,13 +33,15 @@ namespace GDB {
 #ifndef POKITTO_ENABLE_PEX
 namespace PEX {
     bool init(u32) { return false; }
-    u32 update() { return 0; }
+    u32 update() { return ~0u; }
 }
 #endif
 
 #ifndef POKITTO_ENABLE_PROF
 namespace PROF {
+#if defined(POKITTO_ENABLE_PEX)
     u32 hits[sizeof(MMU::flash) >> 1];
+#endif
     bool dumpOnExit = true;
     void init(bool) {}
 }

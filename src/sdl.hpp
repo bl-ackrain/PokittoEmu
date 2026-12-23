@@ -2,9 +2,7 @@
 
 #include <unordered_map>
 #include <thread>
-#ifndef __EMSCRIPTEN__
 #include <mutex>
-#endif
 #include <chrono>
 #include <functional>
 #include <vector>
@@ -33,10 +31,8 @@ class SDL
     bool recording = false;
     bool canTakeScreenshot = false;
     
-#ifndef __EMSCRIPTEN__
     std::mutex eventmut;
     std::mutex gifmut;
-#endif
 
 public:
     u32 screenshot = 0;

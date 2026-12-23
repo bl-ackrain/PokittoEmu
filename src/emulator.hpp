@@ -1,0 +1,103 @@
+#pragma once
+
+#include <cstdint>
+
+// Portable C API for the Pokitto emulator core.
+// This header is shared by the WebAssembly frontend, native test tools, and
+// any other embedder. No SDL2 or platform-specific headers are required.
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Pokitto button identifiers for emu_set_button().
+enum EmuButton {
+    EMU_BUTTON_A = 0,
+    EMU_BUTTON_B = 1,
+    EMU_BUTTON_C = 2,
+    EMU_BUTTON_FLASH = 3,
+    EMU_BUTTON_UP = 4,
+    EMU_BUTTON_DOWN = 5,
+    EMU_BUTTON_LEFT = 6,
+    EMU_BUTTON_RIGHT = 7,
+    EMU_BUTTON_COUNT = 8
+};
+
+// --- Lifecycle -------------------------------------------------------------
+
+// Initialise the emulator core. Safe to call more than once.
+bool emu_init(void);
+
+// Reset the CPU/peripherals while keeping the loaded ROM, EEPROM and SD image.
+void emu_reset(void);
+
+// Advance emulation for `dt_ms` milliseconds of emulated time.
+// The delta is clamped and accumulated so pauses/tab switches cannot trigger
+// unbounded catch-up work.
+void emu_step_frame(double dt_ms);
+
+// Pause or resume emulation. Input and storage APIs remain usable while paused.
+void emu_set_paused(bool paused);
+bool emu_is_paused(void);
+
+// --- ROM loading -----------------------------------------------------------
+
+// Load a Pokitto executable .bin payload from memory into flash and reset the
+// machine. For archive containers (.pop/.zip) the host extracts the .bin entry
+// (and any SD files) first and passes them separately. Returns false for
+// NULL/empty data or a malformed image without disturbing the current ROM.
+bool emu_load_rom(const uint8_t* data, uint32_t size);
+bool emu_is_rom_loaded(void);
+
+// --- Input -----------------------------------------------------------------
+
+// `pressed` is non-zero for pressed, zero for released.
+void emu_set_button(int button, bool pressed);
+
+// Analog axes in the range [-32768, 32767], with (0, 0) centred.
+void emu_set_axis(int16_t x, int16_t y);
+
+// --- Video -----------------------------------------------------------------
+
+// 220 x 176 RGB565 framebuffer. The returned address is a Wasm linear-memory
+// offset that stays stable; create a fresh typed-array view after any call
+// that can grow memory (such as emu_load_rom / emu_load_sd_image).
+const uint16_t* emu_framebuffer_ptr(void);
+uint32_t emu_framebuffer_width(void);
+uint32_t emu_framebuffer_height(void);
+bool emu_is_frame_dirty(void);
+void emu_clear_frame_dirty(void);
+
+// Optional helper: convert the RGB565 framebuffer to tightly packed RGBA8888.
+// `out` must point to at least width * height * 4 bytes.
+void emu_framebuffer_to_rgba(uint8_t* out);
+
+// --- Audio -----------------------------------------------------------------
+
+// Mono unsigned 8-bit PCM at the requested sample rate (0 selects 22050 Hz).
+bool emu_audio_init(uint32_t sample_rate);
+// Fill `frames` bytes of unsigned 8-bit mono PCM. Returns frames written.
+uint32_t emu_audio_read(uint8_t* out, uint32_t frames);
+void emu_audio_reset(void);
+uint32_t emu_audio_sample_rate(void);
+
+// --- Storage ---------------------------------------------------------------
+
+uint8_t* emu_get_eeprom_ptr(void);
+uint32_t emu_get_eeprom_size(void);
+bool emu_is_eeprom_dirty(void);
+void emu_clear_eeprom_dirty(void);
+
+// Replace the in-memory SD card image. Returns false for NULL/empty data.
+bool emu_load_sd_image(const uint8_t* data, uint32_t size);
+const uint8_t* emu_get_sd_image_ptr(void);
+uint32_t emu_get_sd_image_size(void);
+
+// --- WASM memory helpers (implemented in src/wasm/exports.cpp) -------------
+
+void* emu_alloc(uint32_t size);
+void emu_free(void* ptr);
+
+#ifdef __cplusplus
+}
+#endif
