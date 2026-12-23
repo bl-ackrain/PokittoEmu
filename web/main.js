@@ -584,28 +584,6 @@ async function loadFromUrl(url) {
   });
 }
 
-async function loadDefaultDemo() {
-  try {
-    const response = await fetch('./assets/file.bin');
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-    const buffer = await response.arrayBuffer();
-    await runLoad(async () => {
-      setOverlay('Loading demo…', 'assets/file.bin');
-      await loadRom(new Uint8Array(buffer), 'file.bin');
-    });
-  } catch (err) {
-    console.warn('Demo ROM was not loaded:', err);
-    if (!emulator || !emulator.isRomLoaded()) {
-      setOverlay(
-        'Load a ROM to start',
-        'Drop a .bin, .pop, or .zip file here, or use the Load ROM button.'
-      );
-    }
-  }
-}
-
 // --- Manual save import/export ---------------------------------------------
 
 async function importEeprom(file) {
@@ -1156,7 +1134,10 @@ async function main() {
       reportLoadError(err);
     }
   } else {
-    await loadDefaultDemo();
+    setOverlay(
+      'Load a ROM to start',
+      'Drop a .bin, .pop, or .zip file here, or use the Load ROM button.'
+    );
   }
 }
 

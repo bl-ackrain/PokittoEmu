@@ -193,7 +193,7 @@ The browser build is a zero-build, native ES module frontend in `web/` (no bundl
 python -m http.server 8080 --directory web
 ```
 
-Then open <http://localhost:8080/>. The demo ROM (`assets/file.bin`) loads automatically.
+Then open <http://localhost:8080/>. Use **Load ROM** (or drag and drop a `.bin`/`.pop`/`.zip`) to start a game; `?url=...` loads one directly. The bundled `assets/file.bin` demo is still served under `web/assets/` if you want to load it manually.
 
 > ES modules, AudioWorklet, and `.wasm` cannot be loaded from `file://`; always use an HTTP(S) server. GitHub Pages deploys the same `web/` directory via CI.
 
@@ -233,7 +233,7 @@ node tests/wasm_test.mjs
 
 ### Web frontend smoke tests
 
-The repository CI deploys `web/` to GitHub Pages. For a quick local check, serve `web/` as above, load the demo ROM, confirm the display renders and audio unlocks after a click, and drop a `.zip` with a `.bin` and extra data files to verify SD-card extraction.
+The repository CI deploys `web/` to GitHub Pages. For a quick local check, serve `web/` as above, load a ROM through **Load ROM**, confirm the display renders and audio unlocks after a click, and drop a `.zip` with a `.bin` and extra data files to verify SD-card extraction.
 
 ### Native smoke test
 
