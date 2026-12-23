@@ -169,6 +169,7 @@ strip build/windows-x64-static/PokittoEmu.exe
 | `POKITTO_WASM_LTO` | `ON` | Link-time optimization for WASM (`-flto`; ~9% smaller) |
 | `POKITTO_ENABLE_MENU` | `ON` | ImGui menu bar in the native frontend |
 | `POKITTO_STATIC` | `OFF` | Statically link the native frontend (no SDL2/runtime DLLs) |
+| `POKITTO_WIN_CONSOLE` | `OFF` | Keep the console window on Windows (GUI subsystem otherwise) |
 
 Example disabling native-only extras:
 

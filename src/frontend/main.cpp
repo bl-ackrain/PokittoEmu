@@ -6,6 +6,10 @@
 #include <cstdio>
 #include <chrono>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include "core/cpu.hpp"
 #include "core/sys.hpp"
 #include "core/timers.hpp"
@@ -338,7 +342,24 @@ void drawLoop( void *_sdl ){
 
 std::thread cputhread;
 
+// The Windows build uses the GUI subsystem (no console window), but when it is
+// started from a terminal we still want the command-line output to show up
+// there. Only attach when no output handle was inherited (i.e. not redirected).
+static void attachParentConsole(){
+#ifdef _WIN32
+    if( GetStdHandle( STD_OUTPUT_HANDLE ) != nullptr )
+        return;
+    if( AttachConsole( ATTACH_PARENT_PROCESS ) ){
+        std::freopen( "CONOUT$", "w", stdout );
+        std::freopen( "CONOUT$", "w", stderr );
+        std::freopen( "CONIN$", "r", stdin );
+    }
+#endif
+}
+
 int main( int argc, char * argv[] ){
+
+    attachParentConsole();
 
     CPU::cpuNextEvent = 0;
 
