@@ -19,8 +19,10 @@
 
 #include "emulator.hpp"
 #include "sd.hpp"
+#include "zip2fat.hpp"
 #include "FatFs/ff.h"
 #include "FatFs/yapfs.hpp"
+#include "miniz/miniz.h"
 
 namespace {
 
@@ -207,6 +209,66 @@ int main(int argc, char **argv) {
         f_closedir(&dir);
         if (!foundHello || !foundUtf8)
             return fail("long file names missing from the directory listing");
+
+        unmountYAPFS();
+    }
+
+    // Archive support: a ZIP holding a ROM, data files and junk entries is
+    // converted into an SD image (ZIP only; no external library).
+    {
+        mz_zip_archive writer{};
+        if (!mz_zip_writer_init_heap(&writer, 0, 0))
+            return fail("could not create the test archive");
+
+        const std::string text = "hello from the archive";
+        const char child[] = "nested";
+        if (!mz_zip_writer_add_mem(&writer, "game.bin", rom.data(), rom.size(), MZ_BEST_SPEED) ||
+            !mz_zip_writer_add_mem(&writer, "data/hello.txt", text.data(), text.size(), MZ_BEST_SPEED) ||
+            !mz_zip_writer_add_mem(&writer, "data/sub/", nullptr, 0, MZ_NO_COMPRESSION) ||
+            !mz_zip_writer_add_mem(&writer, "data/sub/child.bin", child, sizeof(child), MZ_BEST_SPEED) ||
+            !mz_zip_writer_add_mem(&writer, "__MACOSX/._game.bin", "x", 1, MZ_NO_COMPRESSION) ||
+            !mz_zip_writer_add_mem(&writer, "../evil.bin", "y", 1, MZ_NO_COMPRESSION))
+            return fail("could not fill the test archive");
+
+        void *archiveData = nullptr;
+        size_t archiveSize = 0;
+        if (!mz_zip_writer_finalize_heap_archive(&writer, &archiveData, &archiveSize) || !archiveData)
+            return fail("could not finish the test archive");
+        mz_zip_writer_end(&writer);
+
+        const char *archivePath = "core_test_archive.zip";
+        {
+            std::ofstream out(archivePath, std::ios::binary);
+            out.write(static_cast<const char *>(archiveData), std::streamsize(archiveSize));
+        }
+        mz_free(archiveData);
+
+        const bool converted = convertFile(archivePath);
+        std::remove(archivePath);
+        if (!converted)
+            return fail("convertFile did not load the ROM from the archive");
+
+        std::vector<uint8_t> imageCopy(SD::image.get(), SD::image.get() + SD::length);
+        if (!mountYAPFS(imageCopy))
+            return fail("could not mount the archive SD image");
+
+        FIL file;
+        if (f_open(&file, "data/hello.txt", FA_READ) != FR_OK)
+            return fail("archive data/hello.txt missing");
+        char buffer[64] = {};
+        UINT read = 0;
+        if (f_read(&file, buffer, sizeof(buffer), &read) != FR_OK || read != text.size() ||
+            std::memcmp(buffer, text.data(), text.size()) != 0)
+            return fail("archive data/hello.txt content mismatch");
+        f_close(&file);
+
+        FILINFO info;
+        if (f_stat("data/sub", &info) != FR_OK || !(info.fattrib & AM_DIR))
+            return fail("archive directory entry missing");
+        if (f_stat("__MACOSX", &info) == FR_OK)
+            return fail("archive junk entry was written");
+        if (f_stat("evil.bin", &info) == FR_OK)
+            return fail("archive path traversal entry was written");
 
         unmountYAPFS();
     }

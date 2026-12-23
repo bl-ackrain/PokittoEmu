@@ -146,6 +146,7 @@ bool finishImage() {
     if (!builderActive)
         return false;
 
+    unmountYAPFS();
     const bool ok = SD::loadImage(builderStorage.data(), u32(builderStorage.size()));
     abortImage();
     return ok;

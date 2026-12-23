@@ -1,0 +1,9 @@
+miniz 3.0.2 (Rich Geldreich et al.), from the official release archive
+https://github.com/richgel999/miniz/releases/download/3.0.2/miniz-3.0.2.zip
+
+miniz.c and miniz.h are the unmodified amalgamated sources. They provide
+inflate/deflate plus the mz_zip_* ZIP reader/writer used by src/zip2fat.cpp.
+
+To update: drop in a newer release's miniz.c/miniz.h from
+https://github.com/richgel999/miniz/releases and re-check the mz_zip_* API
+used by src/zip2fat.cpp (the API has changed between major versions).

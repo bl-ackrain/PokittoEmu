@@ -17,9 +17,6 @@
 #ifndef POKITTO_ENABLE_VERIFY
 #include "verify.hpp"
 #endif
-#ifndef POKITTO_ENABLE_LIBARCHIVE
-#include <string>
-#endif
 
 #ifndef POKITTO_ENABLE_GDB
 namespace GDB {
@@ -52,8 +49,4 @@ namespace VERIFY {
     void init() {}
     void update() {}
 }
-#endif
-
-#ifndef POKITTO_ENABLE_LIBARCHIVE
-bool convertFile(const std::string&) { return false; }
 #endif

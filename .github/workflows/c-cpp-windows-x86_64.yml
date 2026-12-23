@@ -26,7 +26,6 @@ jobs:
           mingw-w64-ucrt-x86_64-SDL2
           mingw-w64-ucrt-x86_64-sdl2-image
           mingw-w64-ucrt-x86_64-sdl2-net
-          mingw-w64-ucrt-x86_64-libarchive
     - uses: actions/checkout@v4
       with:
         submodules: 'true'

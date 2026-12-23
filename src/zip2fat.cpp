@@ -1,249 +1,233 @@
 
-#include <iostream>
-#include <vector>
-#include <unordered_map>
 #include <algorithm>
+#include <cctype>
 #include <cstring>
+#include <iostream>
+#include <string>
+#include <vector>
 
 #include "types.hpp"
 #include "sd.hpp"
 
-#include <archive.h>
-#include <archive_entry.h>
-
 #include "./FatFs/ff.h"
 #include "./FatFs/yapfs.hpp"
+#include "./miniz/miniz.h"
 
 bool loadBin( const std::vector<uint8_t> &file );
-struct FileInfo : public FILINFO {
-    const char *name() const {
-        return fname;
-    }
+
+namespace {
+
+// Largest FAT image we are willing to build from an archive.
+constexpr uint64_t kMaxImageSize = 128ull * 1024 * 1024;
+// Largest entry we are willing to consider as the boot ROM.
+constexpr mz_uint64 kMaxRomSize = 8ull * 1024 * 1024;
+
+struct Entry {
+    std::string path;
+    mz_uint64 size;
+    mz_uint index;
+    bool isDirectory;
 };
 
-class File {
-    FIL handle;
-public:
-    inline static int error;
-
-    File(){
-        handle.obj.fs = nullptr;
-    }
-
-    File(const File&) = delete;
-
-    File(File&& other) : handle(other.handle) {
-        other.handle.obj.fs = nullptr;
-    }
-
-    ~File(){
-        close();
-    }
-
-    void close(){
-        if(handle.obj.fs){
-            f_close(&handle);
-            handle.obj.fs = nullptr;
+// Normalize an archive path the same way the web frontend does: forward
+// slashes, no "." or ".." components, no drive/control characters.
+bool normalizePath(const std::string &name, std::string &out) {
+    out.clear();
+    std::string part;
+    auto flushPart = [&]() -> bool {
+        if (!part.empty() && part != ".") {
+            if (part == "..")
+                return false;
+            for (char c : part) {
+                const unsigned char uc = static_cast<unsigned char>(c);
+                if (uc < 0x20 || c == ':')
+                    return false;
+            }
+            if (!out.empty())
+                out.push_back('/');
+            out += part;
+        }
+        part.clear();
+        return out.size() <= 512;
+    };
+    for (char c : name) {
+        if (c == '/' || c == '\\') {
+            if (!flushPart())
+                return false;
+        } else {
+            part.push_back(c);
         }
     }
+    return flushPart() && !out.empty();
+}
 
-    operator bool(){
-        return handle.obj.fs != nullptr;
-    }
-
-    static FileInfo stat(const char *name) {
-        FileInfo info;
-        error = f_stat(name, &info);
-        return info;
-    }
-
-    File& openRO(const char *name) {
-        close();
-        error = f_open(&handle, name, FA_READ);
-        return *this;
-    }
-
-    File& openRW(const char *name, bool create, bool append) {
-        close();
-        error = f_open(&handle, name, FA_READ|FA_WRITE|(create?FA_CREATE_ALWAYS:FA_OPEN_ALWAYS));
-        if( !error && append){
-            f_lseek(&handle, handle.obj.objsize);
+bool isJunkPath(const std::string &path) {
+    std::string part;
+    for (size_t i = 0; i <= path.size(); ++i) {
+        if (i == path.size() || path[i] == '/') {
+            if (part == "__MACOSX")
+                return true;
+            if (i == path.size()) {
+                if (part == ".DS_Store" || part == "Thumbs.db" ||
+                    (part.size() > 2 && part.compare(0, 2, "._") == 0))
+                    return true;
+            }
+            part.clear();
+        } else {
+            part.push_back(path[i]);
         }
-        return *this;
     }
+    return false;
+}
 
-    uint32_t size(){
-        return uint32_t(handle.obj.objsize);
-    }
+std::string lowerExtension(const std::string &path) {
+    const size_t dot = path.rfind('.');
+    if (dot == std::string::npos)
+        return {};
+    std::string ext = path.substr(dot + 1);
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) { return char(std::tolower(c)); });
+    return ext;
+}
 
-    uint32_t tell(){
-        return f_tell(&handle);
-    }
+bool makeDirectory(const std::string &path) {
+    const FRESULT result = f_mkdir(path.c_str());
+    return result == FR_OK || result == FR_EXIST;
+}
 
-    File& seek(uint32_t offset){
-        f_lseek(&handle, offset);
-        return *this;
+bool ensureParentDirectories(const std::string &path) {
+    size_t pos = 0;
+    while (true) {
+        const size_t slash = path.find('/', pos);
+        if (slash == std::string::npos)
+            break;
+        if (!makeDirectory(path.substr(0, slash)))
+            return false;
+        pos = slash + 1;
     }
+    return true;
+}
 
-    uint32_t read( void *ptr, uint32_t count ){
-        if(!*this) return 0;
-        UINT n = 0;
-        error = f_read(&handle, ptr, count, &n);
-        return n;
-    }
-
-    uint32_t write( const void *ptr, uint32_t count ){
-        if(!*this) return 0;
-        uint32_t total = 0;
-        UINT n = 0;
-        error = f_write(&handle, ptr, count, &n);
-        return n;
-    }
-
-    template< typename T, size_t S > uint32_t read( T (&data)[S] ){
-	    return read( data, sizeof(data) );
-    }
-
-    template< typename T, size_t S > uint32_t write( const T (&data)[S] ){
-	    return write( data, sizeof(data) );
-    }
-
-    template< typename T >
-    T read(){
-        T tmp = {};
-        read( (void*) &tmp, sizeof(T) );
-        return tmp;
-    }
-
-    template< typename T >
-    File & operator >> (T &i){
-    	read(&i, sizeof(T));
-    	return *this;
-    }
-
-    template< typename T >
-    File & operator << (const T& i){
-    	write(&i, sizeof(T));
-    	return *this;
-    }
-
-    File & operator << (const char *str ){
-        uint32_t len = 0;
-        while(str[len]) len++;
-        write(str, len);
-    	return *this;
-    }
+struct WriteContext {
+    FIL *file;
+    bool ok;
 };
 
-bool convertFile(const std::string& zipFileName) {
-    bool binLoaded = false;
+size_t writeCallback(void *user, mz_uint64, const void *buffer, size_t length) {
+    WriteContext *context = static_cast<WriteContext *>(user);
+    UINT written = 0;
+    if (f_write(context->file, buffer, UINT(length), &written) != FR_OK ||
+        written != length) {
+        context->ok = false;
+        return 0;
+    }
+    return length;
+}
 
-    auto a = archive_read_new();
-    archive_read_support_format_7zip(a);
-    archive_read_support_format_gnutar(a);
-    archive_read_support_format_rar(a);
-    archive_read_support_format_tar(a);
-    archive_read_support_format_zip(a);
+} // namespace
 
-    auto r = archive_read_open_filename(a, zipFileName.c_str(), 10240);
-    if (r) {
+bool convertFile(const std::string &zipFileName) {
+    mz_zip_archive archive{};
+    if (!mz_zip_reader_init_file(&archive, zipFileName.c_str(), 0)) {
         return false;
     }
 
-    struct FileEntry {
+    std::vector<Entry> entries;
+    uint64_t totalSize = 0;
+
+    const mz_uint count = mz_zip_reader_get_num_files(&archive);
+    for (mz_uint i = 0; i < count; ++i) {
+        mz_zip_archive_file_stat stat;
+        if (!mz_zip_reader_file_stat(&archive, i, &stat))
+            continue;
+
         std::string path;
-        std::vector<u8> data;
-        bool isDirectory;
-    };
-    std::vector<std::unique_ptr<FileEntry>> files;
-    size_t totalSize = 0;
+        if (!normalizePath(stat.m_filename, path) || isJunkPath(path))
+            continue;
 
-    for (;;) {
-        archive_entry *entry = nullptr;
-        r = archive_read_next_header(a, &entry);
-        if (r == ARCHIVE_EOF)
-            break;
-        if (r != ARCHIVE_OK)
-            exit(2);
-
-        std::string fileName = archive_entry_pathname(entry);
-
-        std::unique_ptr<FileEntry> fe;
-        if (fileName.find("__MACOSX") != std::string::npos);
-        else if (fileName.find(".DS_Store") != std::string::npos);
-        else {
-            fe = std::make_unique<FileEntry>();
-            fe->path = fileName;
-            fe->isDirectory = archive_entry_filetype(entry) == 16384;
-        }
-
-	for (;;) {
-            const void *buff;
-            size_t size;
-#if ARCHIVE_VERSION_NUMBER >= 3000000
-            int64_t offset;
-#else
-            off_t offset;
-#endif
-            r = archive_read_data_block(a, &buff, &size, &offset);
-            if (r == ARCHIVE_EOF)
-                break;
-            if (r != ARCHIVE_OK)
-                exit(4);
-            if (!fe)
-                continue;
-            auto ubuff = reinterpret_cast<const u8*>(buff);
-            fe->data.insert(fe->data.end(), ubuff, &ubuff[size]);
-	}
-
-        if (fe) {
-            totalSize += (fe->data.size() | 0x1FF) + 1;
-            files.push_back(std::move(fe));
-        }
+        const bool isDirectory = stat.m_is_directory != 0;
+        totalSize += (stat.m_uncomp_size | 0x1FF) + 1;
+        entries.push_back({path, stat.m_uncomp_size, i, isDirectory});
     }
-
-    archive_read_close(a);
-    archive_read_free(a);
 
     totalSize += 1024 * 1024; // at least 1mb for free space + book keeping
-    totalSize *= 2;           // error margin
-    totalSize |= 0xFFFFF;     // round up to nearest MB
+    totalSize *= 2;          // error margin
+    totalSize |= 0xFFFFF;    // round up to nearest MB
     totalSize++;
 
-    std::vector<uint8_t> image;
-    image.resize(totalSize);
-    if (!initYAPFS(image))
+    if (totalSize > kMaxImageSize) {
+        std::cerr << "Archive expands to more than " << (kMaxImageSize >> 20)
+                  << " MiB; refusing to build an SD image." << std::endl;
+        mz_zip_reader_end(&archive);
         return false;
+    }
 
-    for (auto& entry : files) {
-        auto fileName = entry->path;
-        if (entry->isDirectory) {
-            fileName = fileName.substr(0, fileName.size() - 1);
-            if (auto error = f_mkdir(fileName.c_str())) {
-                std::cout << "Error creating dir " << fileName << std::endl;
-                continue;
+    std::vector<uint8_t> image;
+    image.resize(size_t(totalSize));
+    if (!initYAPFS(image)) {
+        mz_zip_reader_end(&archive);
+        return false;
+    }
+
+    bool binLoaded = false;
+    bool ok = true;
+
+    for (const Entry &entry : entries) {
+        if (entry.isDirectory) {
+            if (!ensureParentDirectories(entry.path) || !makeDirectory(entry.path)) {
+                std::cerr << "Error creating directory " << entry.path << std::endl;
+                ok = false;
             }
             continue;
         }
 
-        if (!binLoaded) {
-            if (auto it = fileName.rfind('.'); it != std::string::npos) {
-                auto ext = fileName.substr(it + 1, std::string::npos);
-                std::transform(ext.begin(), ext.end(), ext.begin(), [](char c){return std::tolower(c);});
-                if (ext == "pop" || ext == "bin") {
-                    binLoaded = loadBin(entry->data);
+        if (!ensureParentDirectories(entry.path)) {
+            std::cerr << "Error creating parent directory for " << entry.path << std::endl;
+            ok = false;
+            continue;
+        }
+
+        if (!binLoaded && entry.size <= kMaxRomSize) {
+            const std::string ext = lowerExtension(entry.path);
+            if (ext == "bin" || ext == "pop") {
+                std::vector<uint8_t> data(size_t(entry.size));
+                if (mz_zip_reader_extract_to_mem(&archive, entry.index, data.data(),
+                                                data.size(), 0)) {
+                    binLoaded = loadBin(data);
                 }
             }
         }
 
-        File file;
-        file.openRW(fileName.c_str(), true, false);
-        file.write(entry->data.data(), entry->data.size());
+        FIL file;
+        if (f_open(&file, entry.path.c_str(),
+                   FA_READ | FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
+            std::cerr << "Error creating " << entry.path << std::endl;
+            ok = false;
+            continue;
+        }
+
+        WriteContext context{&file, true};
+        if (!mz_zip_reader_extract_to_callback(&archive, entry.index, writeCallback,
+                                              &context, 0) ||
+            !context.ok) {
+            std::cerr << "Error extracting " << entry.path << std::endl;
+            ok = false;
+        }
+        if (f_close(&file) != FR_OK)
+            ok = false;
     }
 
-    SD::length = image.size();
+    mz_zip_reader_end(&archive);
+
+    if (!ok) {
+        unmountYAPFS();
+        return false;
+    }
+
+    SD::length = u32(image.size());
     SD::image = std::make_unique<u8[]>(image.size());
-    memcpy(SD::image.get(), image.data(), image.size());
+    std::memcpy(SD::image.get(), image.data(), image.size());
+    unmountYAPFS();
 
     return binLoaded;
 }

@@ -10,7 +10,6 @@ option(POKITTO_ENABLE_GDB "Enable GDB remote debugging stub (native)" ON)
 option(POKITTO_ENABLE_PEX "Enable PEX TCP server (native)" ON)
 option(POKITTO_ENABLE_PROF "Enable profiler (native)" ON)
 option(POKITTO_ENABLE_VERIFY "Enable verifier (Linux native only)" ON)
-option(POKITTO_ENABLE_LIBARCHIVE "Enable archive (.zip/.pop) extraction via libarchive (native)" ON)
 option(POKITTO_WASM_SIMD "Enable WebAssembly 128-bit SIMD (-msimd128)" OFF)
 option(POKITTO_WASM_LTO "Enable link-time optimization for WebAssembly (-flto)" ON)
 
@@ -23,7 +22,6 @@ if(EMSCRIPTEN)
     set(POKITTO_ENABLE_PEX OFF)
     set(POKITTO_ENABLE_PROF OFF)
     set(POKITTO_ENABLE_VERIFY OFF)
-    set(POKITTO_ENABLE_LIBARCHIVE OFF)
 endif()
 
 if(POKITTO_ENABLE_GDB)
@@ -37,9 +35,6 @@ if(POKITTO_ENABLE_PROF)
 endif()
 if(POKITTO_ENABLE_VERIFY)
     set(POKITTO_DEFS ${POKITTO_DEFS} POKITTO_ENABLE_VERIFY)
-endif()
-if(POKITTO_ENABLE_LIBARCHIVE)
-    set(POKITTO_DEFS ${POKITTO_DEFS} POKITTO_ENABLE_LIBARCHIVE)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -195,18 +190,18 @@ else()
         list(APPEND NATIVE_SERVICES src/verify.cpp)
     endif()
 
-    if(POKITTO_ENABLE_LIBARCHIVE)
-        find_package(LibArchive REQUIRED)
-        list(APPEND NATIVE_SERVICES src/zip2fat.cpp)
-    endif()
-
     if(NATIVE_SERVICES)
         add_library(pokitto_native_services OBJECT ${NATIVE_SERVICES})
         target_link_libraries(pokitto_native_services PUBLIC pokitto_core)
-        if(POKITTO_ENABLE_LIBARCHIVE)
-            target_link_libraries(pokitto_native_services PUBLIC LibArchive::LibArchive)
-        endif()
     endif()
+
+    # Archive support (.zip/.pop extraction into an SD image) via vendored
+    # miniz; part of the native frontend, not the WASM core.
+    add_library(pokitto_archive STATIC
+        src/miniz/miniz.c
+        src/zip2fat.cpp
+    )
+    target_link_libraries(pokitto_archive PUBLIC pokitto_core)
 
     add_executable(PokittoEmu ${NATIVE_SOURCES})
     target_link_libraries(PokittoEmu PRIVATE
@@ -216,6 +211,7 @@ else()
     if(TARGET pokitto_native_services)
         target_link_libraries(PokittoEmu PRIVATE pokitto_native_services)
     endif()
+    target_link_libraries(PokittoEmu PRIVATE pokitto_archive)
 
     if(TARGET SDL2::SDL2)
         target_link_libraries(PokittoEmu PRIVATE SDL2::SDL2)
@@ -259,7 +255,7 @@ else()
     # -----------------------------------------------------------------------
     enable_testing()
     add_executable(pokitto_core_test tests/core_test.cpp tests/core_test_stubs.cpp)
-    target_link_libraries(pokitto_core_test PRIVATE pokitto_core)
+    target_link_libraries(pokitto_core_test PRIVATE pokitto_core pokitto_archive)
     add_test(NAME pokitto_core_test
         COMMAND pokitto_core_test ${CMAKE_SOURCE_DIR}/assets/file.bin
     )
