@@ -71,6 +71,9 @@ public:
     void draw();
     void savePNG();
 
+    // Destination rectangle for the emulated picture inside the window.
+    SDL_Rect viewport();
+
     void checkEvents();
     void emitEvents();
 };

@@ -182,13 +182,10 @@ void SDL::drawMenu() {
         if (ImGui::BeginMenu("Video")) {
             if (ImGui::MenuItem("Scale2x", "W", useScale2X)) {
                 useScale2X = !useScale2X;
-                SDL_RenderSetLogicalSize(m_renderer, useScale2X ? 440 : 220,
-                                        useScale2X ? 352 : 176);
                 SCREEN::dirty = true;
             }
             if (ImGui::MenuItem("Integer Scaling", nullptr, integerScale)) {
                 integerScale = !integerScale;
-                SDL_RenderSetIntegerScale(m_renderer, integerScale ? SDL_TRUE : SDL_FALSE);
                 SCREEN::dirty = true;
             }
             if (ImGui::MenuItem("Fullscreen", nullptr, fullscreen)) {
@@ -198,12 +195,14 @@ void SDL::drawMenu() {
             }
 
             if (ImGui::BeginMenu("Window Size")) {
+                const int menuHeight = int(ImGui::GetFrameHeight());
                 for (u32 factor = 1; factor <= 6; ++factor) {
                     const std::string label =
                         std::to_string(factor) + "x (" + std::to_string(220 * factor) +
                         "x" + std::to_string(176 * factor) + ")";
                     if (ImGui::MenuItem(label.c_str()))
-                        SDL_SetWindowSize(m_window, 220 * factor, 176 * factor);
+                        SDL_SetWindowSize(m_window, 220 * factor,
+                                          176 * factor + menuHeight);
                 }
                 ImGui::EndMenu();
             }
@@ -311,7 +310,6 @@ void SDL::drawMenu() {
     }
 
     ImGui::Render();
-    ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), m_renderer);
 }
 
 #endif // POKITTO_ENABLE_MENU

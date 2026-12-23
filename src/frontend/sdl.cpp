@@ -1,4 +1,5 @@
 #include "frontend/sdl.hpp"
+#include <algorithm>
 #include <math.h>
 #if defined(POKITTO_ENABLE_GDB) || defined(POKITTO_ENABLE_PEX)
 #include <SDL2/SDL_net.h>
@@ -39,7 +40,7 @@ SDL::SDL( Uint32 flags )
     m_window = SDL_CreateWindow("PokittoEmu",
                              SDL_WINDOWPOS_UNDEFINED,
                              SDL_WINDOWPOS_UNDEFINED,
-                             220*2, 176*2,
+                             220*2, 176*2 + 24,
                              SDL_WINDOW_RESIZABLE);
     if( !m_window )
 	throw InitError(SDL_GetError());
@@ -61,11 +62,9 @@ SDL::SDL( Uint32 flags )
     if( !m_renderer )
 	throw InitError(SDL_GetError());
 
-    // Crisp nearest-neighbour scaling with aspect-ratio lock and integer
-    // scaling, so the 220x176 picture stays pixel-perfect at any window size.
+    // Crisp nearest-neighbour scaling. The emulated picture is placed in a
+    // viewport below the menu bar (see SDL::viewport()).
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
-    SDL_RenderSetLogicalSize( m_renderer, 220, 176 );
-    SDL_RenderSetIntegerScale( m_renderer, SDL_TRUE );
 
     // One streaming RGB565 texture holds both the 1x and Scale2x images; only
     // the used region is uploaded and copied.
@@ -208,13 +207,15 @@ void SDL::draw(){
         if( now - lastIdleDraw >= 16 ){
             lastIdleDraw = now;
             SDL_RenderClear( m_renderer );
+            drawMenu();
+            const SDL_Rect dst = viewport();
             if(useScale2X){
-                SDL_RenderCopy( m_renderer, m_texture, nullptr, nullptr );
+                SDL_RenderCopy( m_renderer, m_texture, nullptr, &dst );
             }else{
                 SDL_Rect src{0, 0, 220, 176};
-                SDL_RenderCopy( m_renderer, m_texture, &src, nullptr );
+                SDL_RenderCopy( m_renderer, m_texture, &src, &dst );
             }
-            drawMenu();
+            ImGui_ImplSDLRenderer2_RenderDrawData( ImGui::GetDrawData(), m_renderer );
             SDL_RenderPresent( m_renderer );
             return;
         }
@@ -272,16 +273,20 @@ void SDL::draw(){
     }
 
     SDL_RenderClear( m_renderer );
+#ifdef POKITTO_ENABLE_MENU
+    drawMenu();
+#endif
+    const SDL_Rect dst = viewport();
     if(useScale2X){
-        SDL_RenderCopy( m_renderer, m_texture, nullptr, nullptr );
+        SDL_RenderCopy( m_renderer, m_texture, nullptr, &dst );
     }else{
         SDL_Rect src{0, 0, 220, 176};
-        SDL_RenderCopy( m_renderer, m_texture, &src, nullptr );
+        SDL_RenderCopy( m_renderer, m_texture, &src, &dst );
     }
 
     if( blink ){
         // Recording indicator drawn over the frame; never part of the GIF.
-        SDL_Rect marker{3, 3, 12, 12};
+        SDL_Rect marker{dst.x + 3, dst.y + 3, 12, 12};
         SDL_SetRenderDrawColor(
             m_renderer,
             0xFF,
@@ -294,12 +299,45 @@ void SDL::draw(){
     }
 
 #ifdef POKITTO_ENABLE_MENU
-    drawMenu();
+    ImGui_ImplSDLRenderer2_RenderDrawData( ImGui::GetDrawData(), m_renderer );
     updateFps();
 #endif
 
     SDL_RenderPresent( m_renderer );
 
+}
+
+// Destination rectangle for the emulated picture: below the menu bar,
+// aspect-ratio locked, optionally snapped to an integer scale.
+SDL_Rect SDL::viewport(){
+    int w = 220, h = 176;
+    SDL_GetWindowSize( m_window, &w, &h );
+
+#ifdef POKITTO_ENABLE_MENU
+    const int menuHeight = int(ImGui::GetFrameHeight());
+#else
+    const int menuHeight = 0;
+#endif
+    const int available = std::max( 1, h - menuHeight );
+    const int srcW = useScale2X ? 440 : 220;
+    const int srcH = useScale2X ? 352 : 176;
+
+    float scale = std::min( float(w) / srcW, float(available) / srcH );
+#ifdef POKITTO_ENABLE_MENU
+    if( integerScale && scale >= 1.0f )
+        scale = std::floor( scale );
+#endif
+    if( !(scale > 0.0f) )
+        scale = 0.01f;
+
+    const int dstW = std::max( 1, int(srcW * scale) );
+    const int dstH = std::max( 1, int(srcH * scale) );
+    return SDL_Rect{
+        (w - dstW) / 2,
+        menuHeight + (available - dstH) / 2,
+        dstW,
+        dstH
+    };
 }
 
 void SDL::post(EventHandler handler){
@@ -446,29 +484,7 @@ void SDL::checkEvents(){
 	    switch( e.key.keysym.sym ){
             case SDLK_w:
             {
-                int w, h;
-                f32 tr = 220.0f / 176.0f;
-                f32 r;
-                SDL_GetWindowSize(m_window, &w, &h);
-                if(h == 0) r = tr;
-                else r = f32(w) / h;
-                f32 s = w / 220.0f;
-                if(abs(r - tr) > 0.01){
-                    SDL_SetWindowSize(m_window, w, w / tr);
-                } else {
-                    if(ceil(s) != s){
-                        s = ceil(s);
-                    }
-                    if(!useScale2X){
-                        useScale2X = true;
-                    }else{
-                        useScale2X = false;
-                        if(s < 6) s *= 2;
-                        else s = 1;
-                    }
-                    SDL_SetWindowSize(m_window, 220*s, 176*s);
-                }
-                SDL_RenderSetLogicalSize( m_renderer, useScale2X ? 440 : 220, useScale2X ? 352 : 176 );
+                useScale2X = !useScale2X;
                 SCREEN::dirty = true;
                 break;
             }
