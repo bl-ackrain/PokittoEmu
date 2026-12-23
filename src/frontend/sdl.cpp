@@ -37,10 +37,11 @@ SDL::SDL( Uint32 flags )
 
     canTakeScreenshot = (IMG_Init( IMG_INIT_PNG ) & IMG_INIT_PNG) == IMG_INIT_PNG;
 
+    // Default to a 3x picture plus room for the menu bar.
     m_window = SDL_CreateWindow("PokittoEmu",
                              SDL_WINDOWPOS_UNDEFINED,
                              SDL_WINDOWPOS_UNDEFINED,
-                             220*2, 176*2 + 24,
+                             220*3, 176*3 + 24,
                              SDL_WINDOW_RESIZABLE);
     if( !m_window )
 	throw InitError(SDL_GetError());
