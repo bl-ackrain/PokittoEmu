@@ -58,7 +58,8 @@
       "inherits": "windows-x64",
       "binaryDir": "${sourceDir}/build/windows-x64-static",
       "cacheVariables": {
-        "POKITTO_STATIC": "ON"
+        "POKITTO_STATIC": "ON",
+        "CMAKE_BUILD_TYPE": "Release"
       }
     },
     {
