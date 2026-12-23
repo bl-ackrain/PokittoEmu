@@ -42,6 +42,20 @@ class PokittoAudioProcessor extends AudioWorkletProcessor {
         this.readIndex = 0;
         this.writeIndex = 0;
         this.available = 0;
+      } else if (message.type === 'reset') {
+        // Full reset for a new game: drop queued audio and forget the
+        // adaptive latency target and statistics.
+        this.readIndex = 0;
+        this.writeIndex = 0;
+        this.available = 0;
+        this.underruns = 0;
+        this.overflowDrops = 0;
+        this.lastReportFrame = 0;
+        this.target = Math.min(
+          this.maxTarget,
+          Math.max(this.minTarget, Math.round(sampleRate * START_TARGET_SECONDS))
+        );
+        this.nextDecayFrame = currentFrame + Math.round(sampleRate * DECAY_INTERVAL_SECONDS);
       }
     };
   }

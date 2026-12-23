@@ -176,6 +176,19 @@ export class AudioEngine {
     }
   }
 
+  // Full audio reset for a new game or a machine reset: clears the core ring,
+  // the worklet queue and its adaptive latency target/statistics.
+  reset() {
+    this.sampleAccumulator = 0;
+    this.stats = null;
+    if (this.emulator.audioReset) {
+      this.emulator.audioReset();
+    }
+    if (this.node) {
+      this.node.port.postMessage({ type: 'reset' });
+    }
+  }
+
   // Advance audio generation by `dtMs` of emulated time. Audio is always
   // drained from the core ring, even while playback is locked or unavailable,
   // so the ring can never build up a backlog that would be heard seconds late.

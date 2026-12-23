@@ -436,7 +436,7 @@ async function loadRom(bytes, name) {
   // The core fully resets the machine on ROM load; reset the frontend state
   // around it too so the new game always starts running with clean audio.
   emulator.setPaused(false);
-  audio.clear();
+  audio.reset();
 
   // Restore (or clear) per-ROM EEPROM.
   const eepromSize = emulator.getEepromSize();
@@ -728,7 +728,7 @@ function wireUi() {
       return;
     }
     emulator.reset();
-    audio.clear();
+    audio.reset();
     input.releaseAll();
     renderer.render();
     renderer.fit();
@@ -927,7 +927,7 @@ function wireUi() {
     emulator.clearEepromDirty();
     emulator.clearSdDirty();
     emulator.reset();
-    audio.clear();
+    audio.reset();
     renderer.render();
     emulator.clearFrameDirty();
     updatePauseUi();
