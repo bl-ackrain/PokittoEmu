@@ -4,39 +4,41 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0e1118" />
+    <meta name="theme-color" content="#07090e" />
     <title>PokittoEmu</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <div id="app">
-      <header class="toolbar" role="toolbar" aria-label="Emulator controls">
+      <!-- Minimal Floating Top Header -->
+      <header class="top-bar">
         <div class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
           <span class="brand-title">PokittoEmu</span>
+          <span class="brand-divider" aria-hidden="true">/</span>
           <span id="rom-name" class="rom-name">No ROM</span>
         </div>
-        <div class="toolbar-group">
-          <button id="load-btn" type="button" disabled>Load ROM</button>
+
+        <div class="top-actions">
+          <button id="load-btn" class="btn-primary" type="button" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Load ROM</span>
+          </button>
           <input id="file-input" type="file" accept=".bin,.pop,.zip" hidden />
-          <button id="reset-btn" type="button" disabled>Reset</button>
-          <button id="pause-btn" type="button" aria-pressed="false" disabled>Pause</button>
-          <button id="mute-btn" type="button" disabled>🔈 Audio…</button>
-          <label class="volume-control" title="Volume">
-            <span>Vol</span>
-            <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume" />
-          </label>
-          <button id="scale2x-btn" type="button" aria-pressed="false">Scale2x: Off</button>
-          <button id="scale-mode-btn" type="button">Scale: Integer</button>
-          <button id="screenshot-btn" type="button" disabled>📷 Screenshot</button>
-          <button id="fullscreen-btn" type="button">⛶ Fullscreen</button>
-          <button id="saves-btn" type="button" aria-expanded="false" disabled>💾 Saves</button>
+          <button id="saves-btn" class="btn-ghost" type="button" aria-expanded="false" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            <span>Saves</span>
+          </button>
         </div>
       </header>
 
+      <!-- Collapsible Right-Side Saves Drawer (Desktop) / Bottom Sheet (Mobile) -->
       <section id="saves-panel" class="saves-panel" aria-label="Save data" hidden>
-        <div class="saves-info">
-          <strong id="saves-rom-name">No ROM loaded</strong>
-          <span id="save-status">Saves are stored in this browser automatically.</span>
+        <div class="saves-header">
+          <div class="saves-info">
+            <strong id="saves-rom-name">No ROM loaded</strong>
+            <span id="save-status">Saves are stored in this browser automatically.</span>
+          </div>
         </div>
         <div class="saves-actions">
           <button id="download-eeprom" type="button" disabled>Download EEPROM</button>
@@ -49,16 +51,63 @@
         </div>
       </section>
 
+      <!-- Main Stage -->
       <main id="stage">
-        <div id="screen-container">
-          <canvas id="screen" width="220" height="176" aria-label="Pokitto display"></canvas>
-          <div id="screen-overlay" class="screen-overlay">
-            <div id="overlay-title"></div>
-            <div id="overlay-detail"></div>
+        <div class="ambient-glow" aria-hidden="true"></div>
+
+        <!-- Anodized OLED Handheld Bezel -->
+        <div id="screen-bezel">
+          <div id="screen-container">
+            <canvas id="screen" width="220" height="176" aria-label="Pokitto display"></canvas>
+            <div class="scanlines" aria-hidden="true"></div>
+            <div id="screen-overlay" class="screen-overlay">
+              <div id="overlay-title"></div>
+              <div id="overlay-detail"></div>
+            </div>
+            <div id="pause-badge" class="pause-badge" hidden>Paused</div>
           </div>
-          <div id="pause-badge" class="pause-badge" hidden>Paused</div>
+          <div class="bezel-footer" aria-hidden="true">
+            <span class="bezel-led"></span>
+            <span class="bezel-wordmark">POKITTO • 220×176</span>
+          </div>
         </div>
 
+        <!-- Floating Control Dock (Desktop) / Compact Utility Pill (Mobile) -->
+        <div class="toolbar" role="toolbar" aria-label="Emulator controls">
+          <div class="toolbar-group">
+            <button id="reset-btn" type="button" disabled>Reset</button>
+            <button id="pause-btn" type="button" aria-pressed="false" disabled>Pause</button>
+          </div>
+          <span class="dock-sep" aria-hidden="true"></span>
+          <div class="toolbar-group">
+            <button id="mute-btn" type="button" disabled>🔈 Audio…</button>
+            <label class="volume-control" title="Volume">
+              <span>Vol</span>
+              <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume" />
+            </label>
+          </div>
+          <span class="dock-sep" aria-hidden="true"></span>
+          <div class="toolbar-group">
+            <button id="scale2x-btn" type="button" aria-pressed="false">Scale2x: Off</button>
+            <button id="scale-mode-btn" type="button">Scale: Integer</button>
+          </div>
+          <span class="dock-sep" aria-hidden="true"></span>
+          <div class="toolbar-group">
+            <button id="screenshot-btn" type="button" disabled>📷 Screenshot</button>
+            <button id="fullscreen-btn" type="button">⛶ Fullscreen</button>
+          </div>
+        </div>
+
+        <!-- Desktop Keyboard Shortcut Hints -->
+        <div class="shortcut-bar" aria-hidden="true">
+          <span><kbd>Arrows</kbd> D-Pad</span>
+          <span><kbd>Z</kbd> A</span>
+          <span><kbd>X</kbd> B</span>
+          <span><kbd>C</kbd> C</span>
+          <span><kbd>P</kbd> Pause</span>
+        </div>
+
+        <!-- On-Screen Tactile Touch Controls (Mobile / Touch Devices) -->
         <div id="touch-controls" class="touch-controls" aria-label="On-screen Pokitto controls">
           <div class="dpad" aria-label="Directional pad">
             <button type="button" class="touch-btn dpad-up" data-button="UP" aria-label="Up">▲</button>
