@@ -1,7 +1,7 @@
 // PokittoEmu browser entry point: wires ROM/archive loading, rendering, audio,
 // input, persistence, and toolbar controls around the WASM core.
 
-import { createEmulator } from './emulator.js';
+import { createEmulator, BUTTON } from './emulator.js';
 import { Renderer } from './renderer.js';
 import { AudioEngine } from './audio.js';
 import { InputManager } from './input.js';
@@ -69,6 +69,8 @@ let lastDirtyUiTime = 0;
 let toastTimer = null;
 let storageWarningShown = false;
 let dragDepth = 0;
+// Set by the ?debug hook to drive the emulator frame-by-frame from a script.
+let manualStepping = false;
 
 // --- Small UI helpers -------------------------------------------------------
 
@@ -1050,7 +1052,7 @@ function frame(now) {
 
   input.update();
 
-  if (!loading && emulator.isRomLoaded() && !emulator.isPaused()) {
+  if (!loading && !manualStepping && emulator.isRomLoaded() && !emulator.isPaused()) {
     const dt = Math.min(delta, 100);
     emulator.stepFrame(dt);
     if (audio) {
@@ -1112,6 +1114,30 @@ async function main() {
 
   requestAnimationFrame(frame);
 
+  // Deterministic driving for debugging/automation (?debug):
+  //   pokittoDebug.step(n) runs n frames with the real-time loop paused.
+  const params = new URLSearchParams(location.search);
+  if (params.has('debug')) {
+    window.pokittoDebug = {
+      emulator,
+      step(frames = 1, dt = 1000 / 60) {
+        manualStepping = true;
+        for (let i = 0; i < frames; ++i) {
+          emulator.stepFrame(dt);
+          if (audio) audio.tick(dt);
+        }
+        if (renderer) renderer.render();
+        return emulator.isRomLoaded();
+      },
+      setButton(name, pressed) {
+        emulator.setButton(BUTTON[name], pressed);
+      },
+      resume() {
+        manualStepping = false;
+      },
+    };
+  }
+
   // Auto-save periodically while the page is active.
   setInterval(() => {
     if (!loading && currentRom) {
@@ -1119,7 +1145,6 @@ async function main() {
     }
   }, 1000);
 
-  const params = new URLSearchParams(location.search);
   const urlParam = params.get('url') || params.get('file');
   if (urlParam) {
     try {
