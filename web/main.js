@@ -65,7 +65,6 @@ let lastDirtyUiTime = 0;
 let toastTimer = null;
 let storageWarningShown = false;
 let dragDepth = 0;
-let audioWarningShown = false;
 
 // --- Small UI helpers -------------------------------------------------------
 
@@ -143,10 +142,20 @@ function updateAudioUi(state) {
   if (!dom.muteBtn) {
     return;
   }
+  const latencyText =
+    state.latency !== null && state.latency !== undefined
+      ? ` Output latency: ${Math.round(state.latency * 1000)} ms.`
+      : '';
   if (!state.available) {
-    dom.muteBtn.textContent = state.error ? '🔇 Audio N/A' : '🔈 Audio…';
-    dom.muteBtn.disabled = true;
-    dom.muteBtn.title = state.error ? state.error.message || String(state.error) : 'Audio is unavailable';
+    if (state.error) {
+      dom.muteBtn.textContent = '🔇 Audio N/A';
+      dom.muteBtn.disabled = true;
+      dom.muteBtn.title = state.error.message || String(state.error);
+    } else {
+      dom.muteBtn.textContent = '🔈 Enable Sound';
+      dom.muteBtn.disabled = false;
+      dom.muteBtn.title = 'Click or press a key to enable audio';
+    }
   } else if (!state.unlocked) {
     dom.muteBtn.textContent = '🔈 Enable Sound';
     dom.muteBtn.disabled = false;
@@ -154,11 +163,11 @@ function updateAudioUi(state) {
   } else if (state.muted) {
     dom.muteBtn.textContent = '🔇 Muted';
     dom.muteBtn.disabled = false;
-    dom.muteBtn.title = 'Unmute audio';
+    dom.muteBtn.title = `Unmute audio.${latencyText}`;
   } else {
     dom.muteBtn.textContent = '🔊 Sound On';
     dom.muteBtn.disabled = false;
-    dom.muteBtn.title = 'Mute audio';
+    dom.muteBtn.title = `Mute audio.${latencyText}`;
   }
   if (dom.volume && document.activeElement !== dom.volume) {
     dom.volume.value = String(state.volume);
@@ -687,10 +696,10 @@ function wireUi() {
   });
 
   dom.muteBtn.addEventListener('click', async () => {
-    if (!audio || !audio.available) {
+    if (!audio) {
       return;
     }
-    if (!audio.unlocked) {
+    if (!audio.available || !audio.unlocked) {
       await audio.unlock();
       audio.setMuted(false);
     } else {
@@ -903,6 +912,11 @@ function wireUi() {
     if (document.hidden) {
       flushSaves().catch(() => {});
     } else {
+      // No frames were generated while hidden; drop stale queued audio so
+      // playback resumes in sync instead of seconds late.
+      if (audio) {
+        audio.clear();
+      }
       lastFrameTime = performance.now();
     }
   });
@@ -975,18 +989,10 @@ async function main() {
   input.attach();
 
   audio = new AudioEngine(emulator, { onStateChange: updateAudioUi });
-  try {
-    await audio.init();
-  } catch (err) {
-    console.warn('Audio could not be initialized:', err);
-    if (!audioWarningShown) {
-      audioWarningShown = true;
-      showToast(`Audio unavailable: ${err.message || err}`, 'warn', 5000);
-    }
-  }
-  if (audio.available && !audio.unlocked) {
-    audio.setGestureListeners(true);
-  }
+  // Create the AudioContext lazily inside the first user gesture: browsers
+  // then give it a low-latency output buffer. Until then, tick() keeps
+  // draining the core ring so no stale audio can pile up.
+  audio.setGestureListeners(true);
   updateAudioUi(audio.getState());
 
   updatePauseUi();

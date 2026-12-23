@@ -4,10 +4,19 @@
 
 const PROCESSOR_NAME = 'pokitto-audio';
 
+// Queued audio is the dominant app-side latency, so keep it short. The target
+// adapts upward when the browser feeds us in bursts (or the main thread
+// stutters) and decays back down while playback is stable.
+const MIN_TARGET_SECONDS = 0.02;
+const MAX_TARGET_SECONDS = 0.2;
+const START_TARGET_SECONDS = 0.04;
+const TARGET_STEP_SECONDS = 0.01;
+const DECAY_INTERVAL_SECONDS = 5;
+
 class PokittoAudioProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.capacity = Math.max(16384, Math.ceil(sampleRate * 2));
+    this.capacity = Math.max(8192, Math.ceil(sampleRate * 0.5));
     this.ring = new Float32Array(this.capacity);
     this.readIndex = 0;
     this.writeIndex = 0;
@@ -15,6 +24,12 @@ class PokittoAudioProcessor extends AudioWorkletProcessor {
     this.underruns = 0;
     this.overflowDrops = 0;
     this.lastReportFrame = 0;
+
+    const round = (seconds) => Math.round(sampleRate * seconds);
+    this.minTarget = Math.max(256, round(MIN_TARGET_SECONDS));
+    this.maxTarget = round(MAX_TARGET_SECONDS);
+    this.target = Math.min(this.maxTarget, Math.max(this.minTarget, round(START_TARGET_SECONDS)));
+    this.nextDecayFrame = currentFrame + round(DECAY_INTERVAL_SECONDS);
 
     this.port.onmessage = (event) => {
       const message = event.data;
@@ -29,6 +44,23 @@ class PokittoAudioProcessor extends AudioWorkletProcessor {
         this.available = 0;
       }
     };
+  }
+
+  drop(count) {
+    if (count <= 0) {
+      return;
+    }
+    if (count > this.available) {
+      count = this.available;
+    }
+    this.readIndex = (this.readIndex + count) % this.capacity;
+    this.available -= count;
+    this.overflowDrops += count;
+  }
+
+  raiseTarget() {
+    const step = Math.round(sampleRate * TARGET_STEP_SECONDS);
+    this.target = Math.min(this.maxTarget, this.target + step);
   }
 
   push(samples) {
@@ -46,25 +78,9 @@ class PokittoAudioProcessor extends AudioWorkletProcessor {
       length = this.capacity;
     }
 
-    // Bound queued latency to a quarter second by dropping the oldest frames.
-    const maxQueued = Math.max(2048, Math.floor(sampleRate * 0.25));
-    const free = this.capacity - this.available;
-    if (length > free) {
-      const drop = length - free;
-      this.readIndex = (this.readIndex + drop) % this.capacity;
-      this.available -= drop;
-      this.overflowDrops += drop;
-    }
-
-    // Also keep the total queued amount under maxQueued.
-    if (this.available + length > maxQueued) {
-      const target = Math.max(0, maxQueued - length);
-      const drop = Math.max(0, this.available - target);
-      if (drop > 0) {
-        this.readIndex = (this.readIndex + drop) % this.capacity;
-        this.available -= drop;
-        this.overflowDrops += drop;
-      }
+    const overflow = this.available + length - this.capacity;
+    if (overflow > 0) {
+      this.drop(overflow);
     }
 
     const first = Math.min(length, this.capacity - this.writeIndex);
@@ -74,6 +90,13 @@ class PokittoAudioProcessor extends AudioWorkletProcessor {
     }
     this.writeIndex = (this.writeIndex + length) % this.capacity;
     this.available += length;
+
+    // Never let audio sit in the queue for long: if we're above target plus one
+    // push, skip the oldest samples instead of playing them late.
+    const maxQueued = this.target + length;
+    if (this.available > maxQueued) {
+      this.drop(this.available - this.target);
+    }
   }
 
   process(_inputs, outputs) {
@@ -83,40 +106,44 @@ class PokittoAudioProcessor extends AudioWorkletProcessor {
     }
 
     const blockSize = output[0].length;
-    let underrun = false;
 
-    for (let channel = 0; channel < output.length; ++channel) {
-      const out = output[channel];
-      if (this.available >= blockSize) {
-        const first = Math.min(blockSize, this.capacity - this.readIndex);
-        const chunk = this.ring.subarray(this.readIndex, this.readIndex + first);
-        out.set(chunk, 0);
+    if (this.available >= blockSize) {
+      const first = Math.min(blockSize, this.capacity - this.readIndex);
+      for (const out of output) {
+        out.set(this.ring.subarray(this.readIndex, this.readIndex + first), 0);
         if (first < blockSize) {
           out.set(this.ring.subarray(0, blockSize - first), first);
         }
-      } else {
-        underrun = true;
-        if (this.available > 0) {
-          const first = Math.min(this.available, this.capacity - this.readIndex);
-          out.set(this.ring.subarray(this.readIndex, this.readIndex + first), 0);
-          if (first < this.available) {
-            out.set(this.ring.subarray(0, this.available - first), first);
-          }
-        }
-        out.fill(0, this.available);
       }
-    }
-
-    if (this.available >= blockSize) {
       this.readIndex = (this.readIndex + blockSize) % this.capacity;
       this.available -= blockSize;
     } else {
+      // Underrun: play what is left, pad with silence, then resync to the writer.
+      const count = this.available;
+      const first = Math.min(count, this.capacity - this.readIndex);
+      for (const out of output) {
+        out.fill(0);
+        if (count > 0) {
+          out.set(this.ring.subarray(this.readIndex, this.readIndex + first), 0);
+          if (first < count) {
+            out.set(this.ring.subarray(0, count - first), first);
+          }
+        }
+      }
       this.available = 0;
       this.readIndex = this.writeIndex;
+      this.underruns++;
+      this.raiseTarget();
     }
 
-    if (underrun) {
-      this.underruns++;
+    if (currentFrame >= this.nextDecayFrame) {
+      this.nextDecayFrame = currentFrame + Math.round(sampleRate * DECAY_INTERVAL_SECONDS);
+      if (this.target > this.minTarget) {
+        this.target = Math.max(
+          this.minTarget,
+          this.target - Math.round(sampleRate * TARGET_STEP_SECONDS)
+        );
+      }
     }
 
     if (currentFrame - this.lastReportFrame >= sampleRate * 0.25) {
@@ -124,6 +151,7 @@ class PokittoAudioProcessor extends AudioWorkletProcessor {
       this.port.postMessage({
         type: 'stats',
         available: this.available,
+        target: this.target,
         underruns: this.underruns,
         overflowDrops: this.overflowDrops,
       });

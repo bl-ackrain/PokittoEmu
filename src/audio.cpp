@@ -41,6 +41,18 @@ f32 hlePhase = 0.0f;
 u32 prevData = ~0u;
 u64 prevTicks = 0;
 
+// Largest time span a single level-change event may represent. Anything longer
+// is a held (DC) level, so clamping only prevents one anomalous gap from
+// desyncing playback for seconds.
+constexpr f32 kMaxEventDelta = 0.5f;
+
+void clearRing() {
+    ringStart.store(0, std::memory_order_relaxed);
+    ringEnd.store(0, std::memory_order_relaxed);
+    ringSize.store(0, std::memory_order_relaxed);
+    resampleError = 0.0f;
+}
+
 u32 clockHz() {
     return SYS::SYSPLLCTRL == 0x25 ? 72000000u : 45000000u;
 }
@@ -80,11 +92,8 @@ namespace AUDIO {
     }
 
     void reset() {
-        ringStart.store(0, std::memory_order_relaxed);
-        ringEnd.store(0, std::memory_order_relaxed);
-        ringSize.store(0, std::memory_order_relaxed);
+        clearRing();
         lastLevel = 128;
-        resampleError = 0.0f;
 
         hleState = HLEState::detect;
         irqAddress = 0;
@@ -95,7 +104,7 @@ namespace AUDIO {
         hlePhase = 0.0f;
 
         prevData = ~0u;
-        prevTicks = 0;
+        prevTicks = CPU::cpuTotalTicks;
     }
 
     u32 sampleRate() {
@@ -108,13 +117,19 @@ namespace AUDIO {
     }
 
     void write(u8 data) {
-        if (hleEnabled.load(std::memory_order_acquire))
-            return;
-
         prevData = data;
 
-        const f32 delta = f32(CPU::cpuTotalTicks - prevTicks) / f32(clockHz());
-        prevTicks = CPU::cpuTotalTicks;
+        // Always advance prevTicks, even during HLE playback: otherwise the
+        // first ring event after HLE is disabled would span the whole HLE
+        // period and stall playback for seconds.
+        const u64 ticks = CPU::cpuTotalTicks;
+        f32 delta = f32(ticks - prevTicks) / f32(clockHz());
+        prevTicks = ticks;
+        if (!(delta < kMaxEventDelta))
+            delta = kMaxEventDelta;
+
+        if (hleEnabled.load(std::memory_order_acquire))
+            return;
 
         const u32 e = ringEnd.load(std::memory_order_relaxed);
         deltaRing[e] = delta;
@@ -138,7 +153,11 @@ namespace AUDIO {
             return;
 
         hleState = HLEState::disabled;
-        hleEnabled.store(false, std::memory_order_release);
+        if (hleEnabled.exchange(false, std::memory_order_acq_rel)) {
+            // Leaving HLE playback: discard the ring so stale audio is not
+            // played when the ring path resumes.
+            clearRing();
+        }
 
         irqAddress = timerIRQ;
         u32 irqChecksum = 0;
@@ -167,6 +186,7 @@ namespace AUDIO {
         hleBuffer.store(bufferPtr, std::memory_order_release);
         hlePlayhead.store(reinterpret_cast<u32*>(playPtr), std::memory_order_release);
         hlePhase = 0.0f;
+        clearRing();
         hleEnabled.store(true, std::memory_order_release);
         hleState = HLEState::enabled;
     }

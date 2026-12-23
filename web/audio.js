@@ -31,6 +31,10 @@ export class AudioEngine {
       volume: this.volume,
       sampleRate: this.sampleRate,
       error: this.error,
+      latency:
+        this.ctx && this.ctx.state === 'running'
+          ? (this.ctx.baseLatency || 0) + (this.ctx.outputLatency || 0)
+          : null,
     };
   }
 
@@ -130,9 +134,7 @@ export class AudioEngine {
     this.unlocked = this.ctx.state === 'running';
     if (this.unlocked) {
       this.setGestureListeners(false);
-      if (this.node) {
-        this.node.port.postMessage({ type: 'clear' });
-      }
+      this.clear();
     }
     this.notify();
     return this.unlocked;
@@ -164,18 +166,20 @@ export class AudioEngine {
 
   clear() {
     this.sampleAccumulator = 0;
+    // Drop any queued audio in the core ring too: otherwise stale audio from
+    // before a load/unlock/tab switch keeps playing seconds late.
+    if (this.emulator.audioReset) {
+      this.emulator.audioReset();
+    }
     if (this.node) {
       this.node.port.postMessage({ type: 'clear' });
     }
   }
 
-  // Advance audio generation by `dtMs` of emulated time. When audio is not
-  // unlocked yet, the ring is drained and discarded so playback starts fresh
-  // on the first user gesture instead of playing stale queued events.
+  // Advance audio generation by `dtMs` of emulated time. Audio is always
+  // drained from the core ring, even while playback is locked or unavailable,
+  // so the ring can never build up a backlog that would be heard seconds late.
   tick(dtMs) {
-    if (!this.ctx || !this.node) {
-      return;
-    }
     const dt = Number.isFinite(dtMs) && dtMs > 0 ? dtMs : 0;
     this.sampleAccumulator += (dt / 1000) * this.sampleRate;
 
