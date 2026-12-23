@@ -308,6 +308,8 @@ The desktop frontend has an in-window menu bar (Dear ImGui), enabled by default:
 
 Configure with `-DPOKITTO_ENABLE_MENU=OFF` to build without it.
 
+A status bar at the bottom of the window shows the emulation state (Running/Paused), the FPS counter and the loaded ROM or archive path.
+
 ## CLI Options
 
 All switches listed below are optional.

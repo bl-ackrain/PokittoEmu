@@ -195,14 +195,14 @@ void SDL::drawMenu() {
             }
 
             if (ImGui::BeginMenu("Window Size")) {
-                const int menuHeight = int(ImGui::GetFrameHeight());
+                const int chrome = 2 * int(ImGui::GetFrameHeight()); // menu + status bar
                 for (u32 factor = 1; factor <= 6; ++factor) {
                     const std::string label =
                         std::to_string(factor) + "x (" + std::to_string(220 * factor) +
                         "x" + std::to_string(176 * factor) + ")";
                     if (ImGui::MenuItem(label.c_str()))
                         SDL_SetWindowSize(m_window, 220 * factor,
-                                          176 * factor + menuHeight);
+                                          176 * factor + chrome);
                 }
                 ImGui::EndMenu();
             }
@@ -256,15 +256,36 @@ void SDL::drawMenu() {
         }
 
         // Status line, right-aligned.
-        const std::string status =
-            std::string(paused ? "Paused" : "Running") + " | " +
-            std::to_string(fps) + " FPS | " + srcPath;
-        const float statusWidth = ImGui::CalcTextSize(status.c_str()).x;
-        ImGui::SameLine(std::max(ImGui::GetWindowWidth() - statusWidth - 16.0f,
-                                ImGui::GetCursorPosX()));
-        ImGui::TextUnformatted(status.c_str());
-
         ImGui::EndMainMenuBar();
+    }
+
+    // Bottom status bar: emulation state, FPS and loaded file.
+    {
+        const ImGuiViewport *mainViewport = ImGui::GetMainViewport();
+        const float statusHeight = ImGui::GetFrameHeight();
+        ImGui::SetNextWindowPos(ImVec2(mainViewport->Pos.x,
+                                      mainViewport->Pos.y + mainViewport->Size.y - statusHeight));
+        ImGui::SetNextWindowSize(ImVec2(mainViewport->Size.x, statusHeight));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 3.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        if (ImGui::Begin("##StatusBar", nullptr,
+                         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                             ImGuiWindowFlags_NoSavedSettings |
+                             ImGuiWindowFlags_NoBringToFrontOnFocus |
+                             ImGuiWindowFlags_NoFocusOnAppearing |
+                             ImGuiWindowFlags_NoNav)) {
+            ImGui::TextUnformatted(paused ? "Paused" : "Running");
+            ImGui::SameLine();
+            ImGui::TextUnformatted("|");
+            ImGui::SameLine();
+            ImGui::Text("%u FPS", fps);
+            ImGui::SameLine();
+            ImGui::TextUnformatted("|");
+            ImGui::SameLine();
+            ImGui::TextUnformatted(srcPath.empty() ? "No ROM" : srcPath.c_str());
+        }
+        ImGui::End();
+        ImGui::PopStyleVar(2);
     }
 
     if (showStats) {

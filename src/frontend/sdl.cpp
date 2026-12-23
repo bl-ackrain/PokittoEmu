@@ -38,11 +38,11 @@ SDL::SDL( Uint32 flags )
 
     canTakeScreenshot = (IMG_Init( IMG_INIT_PNG ) & IMG_INIT_PNG) == IMG_INIT_PNG;
 
-    // Default to a 3x picture plus room for the menu bar.
+    // Default to a 3x picture plus room for the menu and status bars.
     m_window = SDL_CreateWindow("PokittoEmu",
                              SDL_WINDOWPOS_UNDEFINED,
                              SDL_WINDOWPOS_UNDEFINED,
-                             220*3, 176*3 + 24,
+                             220*3, 176*3 + 48,
                              SDL_WINDOW_RESIZABLE);
     if( !m_window )
 	throw InitError(SDL_GetError());
@@ -319,10 +319,12 @@ SDL_Rect SDL::viewport(){
 
 #ifdef POKITTO_ENABLE_MENU
     const int menuHeight = int(ImGui::GetFrameHeight());
+    const int statusHeight = int(ImGui::GetFrameHeight());
 #else
     const int menuHeight = 0;
+    const int statusHeight = 0;
 #endif
-    const int available = std::max( 1, h - menuHeight );
+    const int available = std::max( 1, h - menuHeight - statusHeight );
     const int srcW = useScale2X ? 440 : 220;
     const int srcH = useScale2X ? 352 : 176;
 
