@@ -176,6 +176,20 @@ export class AudioEngine {
     }
   }
 
+  // Point the engine at a freshly created emulator instance.
+  setEmulator(emulator) {
+    this.emulator = emulator;
+    this.sampleAccumulator = 0;
+    this.stats = null;
+    this.sampleRate = emulator.audioSampleRate || this.sampleRate;
+    if (this.available && this.ctx) {
+      this.emulator.audioInit(this.ctx.sampleRate);
+    }
+    if (this.node) {
+      this.node.port.postMessage({ type: 'reset' });
+    }
+  }
+
   // Full audio reset for a new game or a machine reset: clears the core ring,
   // the worklet queue and its adaptive latency target/statistics.
   reset() {

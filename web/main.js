@@ -412,6 +412,34 @@ async function resolveRomInput(bytes, name) {
   );
 }
 
+// Replace the running emulator with a fresh WASM instance, keeping the
+// frontend managers (renderer, audio, input) pointed at the new one.
+async function replaceMachine() {
+  if (!emulator || !emulator.isRomLoaded()) {
+    return; // nothing has run yet
+  }
+
+  const fresh = await createEmulator({
+    onPrint: (text) => console.log('[pokitto]', text),
+    onPrintErr: (text) => console.warn('[pokitto]', text),
+  });
+
+  const old = emulator;
+  emulator = fresh;
+  old.dispose();
+
+  if (renderer) {
+    renderer.emulator = emulator;
+  }
+  if (audio) {
+    audio.setEmulator(emulator);
+  }
+  if (input) {
+    input.emulator = emulator;
+    input.resetForNewMachine();
+  }
+}
+
 async function loadRom(bytes, name) {
   const resolved = await resolveRomInput(bytes, name);
   const { romBytes, romName, archiveEntries } = resolved;
@@ -429,10 +457,13 @@ async function loadRom(bytes, name) {
     reportStorageError(err);
   }
 
+  // Swap in a brand-new machine instance: nothing from the previous game
+  // (peripherals, timers, audio, heap) can leak into the new one.
+  await replaceMachine();
+
   if (!emulator.loadRom(romBytes)) {
     throw new Error(`"${romName}" could not be loaded as a Pokitto ROM.`);
   }
-
   // The core fully resets the machine on ROM load; reset the frontend state
   // around it too so the new game always starts running with clean audio.
   emulator.setPaused(false);

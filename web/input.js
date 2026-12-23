@@ -303,6 +303,18 @@ export class InputManager {
     this.applyAxis(0, 0);
   }
 
+  // Forget all input state after the emulator instance was replaced.
+  resetForNewMachine() {
+    this.pressedKeys.clear();
+    this.touchPointers.clear();
+    this.gamepadButtons = new Uint8Array(BUTTON_COUNT);
+    this.gamepadConnected = false;
+    this.appliedButtons = new Uint8Array(BUTTON_COUNT);
+    this.appliedAxisX = null;
+    this.appliedAxisY = null;
+    this.applyAxis(0, 0);
+  }
+
   dispose() {
     if (this.attached) {
       this.attached = false;
