@@ -149,6 +149,13 @@ bool emu_load_rom(const uint8_t* data, uint32_t size) {
     }
 
     romLoaded = true;
+
+    // Start from a clean machine: clear all RAM (a previous game may have left
+    // it in a stuck state) and reset the CPU and peripherals. The EEPROM and
+    // the SD card image are preserved; the frontend restores them afterwards.
+    std::memset(MMU::sram, 0, sizeof(MMU::sram));
+    std::memset(MMU::sram1, 0, sizeof(MMU::sram1));
+    std::memset(MMU::usbsram, 0, sizeof(MMU::usbsram));
     emu_reset();
     clearFramebuffer();
     return true;
