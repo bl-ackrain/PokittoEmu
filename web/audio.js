@@ -181,9 +181,13 @@ export class AudioEngine {
     this.emulator = emulator;
     this.sampleAccumulator = 0;
     this.stats = null;
-    this.sampleRate = emulator.audioSampleRate || this.sampleRate;
     if (this.available && this.ctx) {
+      // The new machine starts at the core's default rate; match the output
+      // device again so we generate exactly as many samples as are consumed.
       this.emulator.audioInit(this.ctx.sampleRate);
+      this.sampleRate = this.ctx.sampleRate;
+    } else {
+      this.sampleRate = emulator.audioSampleRate || this.sampleRate;
     }
     if (this.node) {
       this.node.port.postMessage({ type: 'reset' });
