@@ -4,9 +4,8 @@
 
 #include "sd.hpp"
 #include "types.hpp"
-#include "./ChaN/fileff.h"
-
-bool initYAPFS(std::vector<uint8_t>& storage);
+#include "./FatFs/ff.h"
+#include "./FatFs/yapfs.hpp"
 
 namespace {
 
@@ -54,8 +53,8 @@ bool normalizePath(const char* input, std::string& out) {
 }
 
 bool makeDirectory(const std::string& path) {
-    const YAPFS::FRESULT result = YAPFS::f_mkdir(path.c_str());
-    return result == YAPFS::FR_OK || result == YAPFS::FR_EXIST;
+    const FRESULT result = f_mkdir(path.c_str());
+    return result == FR_OK || result == FR_EXIST;
 }
 
 bool ensureParentDirectories(const std::string& path) {
@@ -117,10 +116,10 @@ bool addFile(const char* path, const u8* data, u32 size) {
     if (!ensureParentDirectories(normalized))
         return false;
 
-    YAPFS::FIL file;
+    FIL file;
     std::memset(&file, 0, sizeof(file));
-    if (YAPFS::f_open(&file, normalized.c_str(),
-                      FA_READ | FA_WRITE | FA_CREATE_ALWAYS) != YAPFS::FR_OK)
+    if (f_open(&file, normalized.c_str(),
+                      FA_READ | FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
         return false;
 
     bool ok = true;
@@ -128,9 +127,9 @@ bool addFile(const char* path, const u8* data, u32 size) {
     u32 remaining = size;
     while (remaining > 0) {
         const u32 chunk = remaining > (1u << 20) ? (1u << 20) : remaining;
-        YAPFS::UINT written = 0;
-        const YAPFS::FRESULT result = YAPFS::f_write(&file, cursor, chunk, &written);
-        if (result != YAPFS::FR_OK || written == 0) {
+        UINT written = 0;
+        const FRESULT result = f_write(&file, cursor, chunk, &written);
+        if (result != FR_OK || written == 0) {
             ok = false;
             break;
         }
@@ -138,7 +137,7 @@ bool addFile(const char* path, const u8* data, u32 size) {
         remaining -= written;
     }
 
-    if (YAPFS::f_close(&file) != YAPFS::FR_OK)
+    if (f_close(&file) != FR_OK)
         ok = false;
     return ok;
 }

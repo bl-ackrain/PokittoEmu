@@ -67,9 +67,9 @@ add_library(pokitto_core STATIC
     src/thumb2.cpp
     src/timers.cpp
     src/usart.cpp
-    src/ChaN/ccsbcs.cpp
-    src/ChaN/diskio.cpp
-    src/ChaN/ff.cpp
+    src/FatFs/diskio.cpp
+    src/FatFs/ff.c
+    src/FatFs/ffunicode.c
 )
 
 target_include_directories(pokitto_core PUBLIC

@@ -1,0 +1,9 @@
+FatFs R0.16 (ChaN, 2025-07-22), stock upstream sources.
+
+ff.c, ff.h, ffunicode.c and diskio.h are unmodified copies from ff16.zip
+(https://elm-chan.org/fsw/ff/). Only ffconf.h (project configuration) and
+diskio.cpp (in-memory SD card glue) are project-specific.
+
+To update: replace the upstream files with a newer release, re-check ffconf.h
+against the new template, and adjust diskio.cpp if the disk interface changed.
+Verified upstream patches can be applied from https://elm-chan.org/fsw/ff/patches.html

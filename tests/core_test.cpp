@@ -12,11 +12,15 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <string>
 #include <vector>
 
 #include "emulator.hpp"
+#include "sd.hpp"
+#include "FatFs/ff.h"
+#include "FatFs/yapfs.hpp"
 
 namespace {
 
@@ -144,6 +148,68 @@ int main(int argc, char **argv) {
         return fail("reset unloaded the ROM");
     if (emu_get_eeprom_size() == 0)
         return fail("no EEPROM after reset");
+
+    // SD image builder round-trip: build a FAT image through the same path the
+    // browser uses, then mount it without reformatting and read it back.
+    {
+        const uint32_t imageSize = 1024 * 1024;
+        if (!SD::beginImage(imageSize))
+            return fail("SD::beginImage failed");
+        if (!SD::addDirectory("data"))
+            return fail("SD::addDirectory failed");
+
+        const std::string text = "hello SD card";
+        const std::string utf8Name = "data/caf\xC3\xA9 \xE6\x97\xA5\xE6\x9C\xAC.txt";
+        if (!SD::addFile("data/hello.txt", reinterpret_cast<const u8 *>(text.data()), u32(text.size())))
+            return fail("SD::addFile(hello.txt) failed");
+        if (!SD::addFile(utf8Name.c_str(), reinterpret_cast<const u8 *>(text.data()), u32(text.size())))
+            return fail("SD::addFile(UTF-8 name) failed");
+        if (!SD::addFile("root.bin", rom.data(), u32(rom.size())))
+            return fail("SD::addFile(root.bin) failed");
+        if (!SD::finishImage())
+            return fail("SD::finishImage failed");
+
+        std::vector<uint8_t> imageCopy(SD::image.get(), SD::image.get() + SD::length);
+        if (!mountYAPFS(imageCopy))
+            return fail("mountYAPFS failed on the built image");
+
+        FIL file;
+        if (f_open(&file, utf8Name.c_str(), FA_READ) != FR_OK)
+            return fail("could not open the UTF-8 named file");
+        char buffer[64] = {};
+        UINT read = 0;
+        if (f_read(&file, buffer, sizeof(buffer), &read) != FR_OK || read != text.size() ||
+            std::memcmp(buffer, text.data(), text.size()) != 0)
+            return fail("UTF-8 named file content mismatch");
+        f_close(&file);
+
+        if (f_open(&file, "root.bin", FA_READ) != FR_OK)
+            return fail("could not open root.bin");
+        std::vector<uint8_t> roundTrip(rom.size());
+        if (f_read(&file, roundTrip.data(), UINT(roundTrip.size()), &read) != FR_OK ||
+            read != roundTrip.size() || roundTrip != rom)
+            return fail("root.bin content mismatch");
+        f_close(&file);
+
+        // Directory listing exposes the long names.
+        DIR dir;
+        FILINFO info;
+        if (f_opendir(&dir, "data") != FR_OK)
+            return fail("could not open the data directory");
+        bool foundHello = false;
+        bool foundUtf8 = false;
+        while (f_readdir(&dir, &info) == FR_OK && info.fname[0]) {
+            if (std::strcmp(info.fname, "hello.txt") == 0)
+                foundHello = true;
+            if (utf8Name.substr(5) == info.fname)
+                foundUtf8 = true;
+        }
+        f_closedir(&dir);
+        if (!foundHello || !foundUtf8)
+            return fail("long file names missing from the directory listing");
+
+        unmountYAPFS();
+    }
 
     std::printf("PASS\n");
     return 0;

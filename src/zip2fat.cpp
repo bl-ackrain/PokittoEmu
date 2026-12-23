@@ -11,31 +11,29 @@
 #include <archive.h>
 #include <archive_entry.h>
 
-#include "./ChaN/ffconf.h"
-#include "./ChaN/fileff.h"
+#include "./FatFs/ff.h"
+#include "./FatFs/yapfs.hpp"
 
 bool loadBin( const std::vector<uint8_t> &file );
-
-bool initYAPFS(std::vector<uint8_t>& storage);
-struct FileInfo : public YAPFS::FILINFO {
+struct FileInfo : public FILINFO {
     const char *name() const {
-        return lfsize ? lfname : fname;
+        return fname;
     }
 };
 
 class File {
-    YAPFS::FIL handle;
+    FIL handle;
 public:
     inline static int error;
 
     File(){
-        handle.fs = nullptr;
+        handle.obj.fs = nullptr;
     }
 
     File(const File&) = delete;
 
     File(File&& other) : handle(other.handle) {
-        other.handle.fs = nullptr;
+        other.handle.obj.fs = nullptr;
     }
 
     ~File(){
@@ -43,14 +41,14 @@ public:
     }
 
     void close(){
-        if(handle.fs){
+        if(handle.obj.fs){
             f_close(&handle);
-            handle.fs = nullptr;
+            handle.obj.fs = nullptr;
         }
     }
 
     operator bool(){
-        return handle.fs;
+        return handle.obj.fs != nullptr;
     }
 
     static FileInfo stat(const char *name) {
@@ -69,13 +67,13 @@ public:
         close();
         error = f_open(&handle, name, FA_READ|FA_WRITE|(create?FA_CREATE_ALWAYS:FA_OPEN_ALWAYS));
         if( !error && append){
-            f_lseek(&handle, handle.fsize);
+            f_lseek(&handle, handle.obj.objsize);
         }
         return *this;
     }
 
     uint32_t size(){
-        return handle.fsize;
+        return uint32_t(handle.obj.objsize);
     }
 
     uint32_t tell(){
@@ -89,7 +87,7 @@ public:
 
     uint32_t read( void *ptr, uint32_t count ){
         if(!*this) return 0;
-        YAPFS::UINT n = 0;
+        UINT n = 0;
         error = f_read(&handle, ptr, count, &n);
         return n;
     }
@@ -97,7 +95,7 @@ public:
     uint32_t write( const void *ptr, uint32_t count ){
         if(!*this) return 0;
         uint32_t total = 0;
-        YAPFS::UINT n = 0;
+        UINT n = 0;
         error = f_write(&handle, ptr, count, &n);
         return n;
     }
@@ -221,7 +219,7 @@ bool convertFile(const std::string& zipFileName) {
         auto fileName = entry->path;
         if (entry->isDirectory) {
             fileName = fileName.substr(0, fileName.size() - 1);
-            if (auto error = YAPFS::f_mkdir(fileName.c_str())) {
+            if (auto error = f_mkdir(fileName.c_str())) {
                 std::cout << "Error creating dir " << fileName << std::endl;
                 continue;
             }
