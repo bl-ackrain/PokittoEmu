@@ -37,7 +37,7 @@ The project uses **CMake** (`>= 3.20`) with `CMakePresets.json`. Legacy Makefile
 - No SDL2 is required or linked for the WASM target.
 
 **Native desktop (Linux / macOS / Windows MSYS2 or MinGW)**
-- SDL2, SDL2_image, SDL2_net
+- SDL2, SDL2_net
 - A C++17 compiler and pthreads
 
 ---
@@ -116,7 +116,7 @@ cmake --build build/wasm
 #### Linux (Debian/Ubuntu)
 
 ```sh
-sudo apt-get install cmake ninja-build libsdl2-dev libsdl2-image-dev libsdl2-net-dev
+sudo apt-get install cmake ninja-build libsdl2-dev libsdl2-net-dev
 cmake --preset linux-x64
 cmake --build --preset linux-x64
 ./build/linux-x64/PokittoEmu assets/file.bin
@@ -125,7 +125,7 @@ cmake --build --preset linux-x64
 #### macOS (Homebrew)
 
 ```sh
-brew install cmake ninja sdl2 sdl2_image sdl2_net
+brew install cmake ninja sdl2 sdl2_net
 cmake --preset macos -DCMAKE_PREFIX_PATH="$(brew --prefix)"
 cmake --build --preset macos
 ./build/macos/PokittoEmu assets/file.bin
@@ -133,14 +133,14 @@ cmake --build --preset macos
 
 #### Windows (MSYS2 UCRT64)
 
-Use the **MSYS2 UCRT64** shell (`C:\msys64\ucrt64.exe`). The legacy MINGW64 environment no longer ships `sdl2-image`/`sdl2-net` on current mirrors. Note the SDL2 package names: the base library is uppercase `SDL2`, while the add-ons are lowercase (`sdl2-image`, `sdl2-net`). If the base `SDL2` package is not available in your mirror, install `mingw-w64-ucrt-x86_64-sdl2-compat` instead (it provides the SDL2 API).
+Use the **MSYS2 UCRT64** shell (`C:\msys64\ucrt64.exe`). Note the SDL2 package names: the base library is uppercase `SDL2`, while the add-on is lowercase (`sdl2-net`). If the base `SDL2` package is not available in your mirror, install `mingw-w64-ucrt-x86_64-sdl2-compat` instead (it provides the SDL2 API).
 
 ```sh
 pacman -Syu
 pacman -S --needed base-devel mingw-w64-ucrt-x86_64-toolchain \
   mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja \
   mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-SDL2 \
-  mingw-w64-ucrt-x86_64-sdl2-image mingw-w64-ucrt-x86_64-sdl2-net
+  mingw-w64-ucrt-x86_64-sdl2-net
 cmake -S . -B build/windows-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/windows-x64
 ctest --test-dir build/windows-x64 --output-on-failure
@@ -344,3 +344,4 @@ All switches listed below are optional.
 | `-v` | (Linux only) Enable verifier |
 | `-x` | Set PEX port to `2000` |
 | `-X port` | Set PEX port to `port` |
+

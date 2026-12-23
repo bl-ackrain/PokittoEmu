@@ -1,4 +1,5 @@
 #include "frontend/sdl.hpp"
+#include "frontend/screenshot.hpp"
 #include <algorithm>
 #include <cstring>
 #include <math.h>
@@ -35,8 +36,6 @@ SDL::SDL( Uint32 flags )
 {
     if ( SDL_Init( flags ) != 0 )
         throw InitError(SDL_GetError());
-
-    canTakeScreenshot = (IMG_Init( IMG_INIT_PNG ) & IMG_INIT_PNG) == IMG_INIT_PNG;
 
     // Default to a 3x picture plus room for the menu and status bars.
     m_window = SDL_CreateWindow("PokittoEmu",
@@ -163,8 +162,6 @@ SDL::~SDL()
     if( vscreen2x )
 	SDL_FreeSurface(vscreen2x);
 
-    IMG_Quit();
-
     if( m_renderer )
 	SDL_DestroyRenderer( m_renderer );
     SDL_DestroyWindow( m_window );
@@ -197,7 +194,7 @@ void SDL::savePNG(){
     name += std::to_string(gifNum);
     name += ".png";
 
-    IMG_SavePNG( vscreen, name.c_str() );
+    saveSurfacePng( vscreen, name );
 }
 
 // extern std::atomic<u32> start, end;

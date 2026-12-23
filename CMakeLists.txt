@@ -144,11 +144,6 @@ else()
         pkg_check_modules(SDL2_PC IMPORTED_TARGET sdl2)
     endif()
 
-    find_package(SDL2_image QUIET)
-    if(PkgConfig_FOUND AND NOT TARGET SDL2_image::SDL2_image)
-        pkg_check_modules(SDL2_IMAGE_PC IMPORTED_TARGET SDL2_image)
-    endif()
-
     if(POKITTO_ENABLE_GDB OR POKITTO_ENABLE_PEX)
         find_package(SDL2_net QUIET)
         if(PkgConfig_FOUND AND NOT TARGET SDL2_net::SDL2_net)
@@ -159,9 +154,6 @@ else()
     if(NOT TARGET SDL2::SDL2 AND NOT TARGET PkgConfig::SDL2_PC AND NOT SDL2_FOUND)
         message(FATAL_ERROR "SDL2 not found")
     endif()
-    if(NOT TARGET SDL2_image::SDL2_image AND NOT TARGET PkgConfig::SDL2_IMAGE_PC AND NOT SDL2_image_FOUND)
-        message(FATAL_ERROR "SDL2_image not found")
-    endif()
     if((POKITTO_ENABLE_GDB OR POKITTO_ENABLE_PEX)
        AND NOT TARGET SDL2_net::SDL2_net AND NOT TARGET PkgConfig::SDL2_NET_PC AND NOT SDL2_net_FOUND)
         message(FATAL_ERROR "SDL2_net not found")
@@ -171,6 +163,7 @@ else()
         src/frontend/audio_sdl.cpp
         src/frontend/main.cpp
         src/frontend/scale2x.cpp
+        src/frontend/screenshot.cpp
         src/frontend/sdl.cpp
     )
 
@@ -243,37 +236,37 @@ else()
 
     if(POKITTO_STATIC)
         # Fully static link: the executable only depends on Windows system DLLs.
-        # pkg-config's static flags include SDL2's own dependencies; the SDL2
-        # CMake config exposes *-static targets instead.
-        if(SDL2_PC_STATIC_LIBRARIES)
-            target_include_directories(PokittoEmu PRIVATE ${SDL2_PC_INCLUDE_DIRS})
-            target_link_directories(PokittoEmu PRIVATE ${SDL2_PC_LIBRARY_DIRS})
-            target_link_libraries(PokittoEmu PRIVATE ${SDL2_PC_STATIC_LIBRARIES})
-        elseif(TARGET SDL2::SDL2-static)
-            target_link_libraries(PokittoEmu PRIVATE SDL2::SDL2-static)
-        else()
-            message(FATAL_ERROR
-                "POKITTO_STATIC requires static SDL2 libraries (pkg-config sdl2 or SDL2::SDL2-static)")
+        #
+        # pkg-config's static link line is used because it resolves SDL2's (and
+        # sdl2-compat/SDL3's) transitive dependencies. Imported CMake targets
+        # such as SDL2::SDL2main may still point at the shared SDL2 library,
+        # which would silently reintroduce SDL2.dll.
+        if(PkgConfig_FOUND)
+            pkg_check_modules(SDL2_STATIC QUIET sdl2)
+            if(POKITTO_ENABLE_GDB OR POKITTO_ENABLE_PEX)
+                pkg_check_modules(SDL2_NET_STATIC QUIET SDL2_net)
+            endif()
         endif()
 
-        if(SDL2_IMAGE_PC_STATIC_LIBRARIES)
-            target_link_directories(PokittoEmu PRIVATE ${SDL2_IMAGE_PC_LIBRARY_DIRS})
-            target_link_libraries(PokittoEmu PRIVATE ${SDL2_IMAGE_PC_STATIC_LIBRARIES})
-        elseif(TARGET SDL2_image::SDL2_image-static)
-            target_link_libraries(PokittoEmu PRIVATE SDL2_image::SDL2_image-static)
-        elseif(TARGET SDL2_image::SDL2_image)
-            target_link_libraries(PokittoEmu PRIVATE SDL2_image::SDL2_image)
+        if(NOT SDL2_STATIC_FOUND)
+            message(FATAL_ERROR
+                "POKITTO_STATIC requires a pkg-config module 'sdl2' with static libraries "
+                "(install pkgconf and the SDL2 development package)")
         endif()
+
+        message(STATUS "POKITTO_STATIC: linking SDL2 statically via pkg-config")
+        target_include_directories(PokittoEmu PRIVATE ${SDL2_STATIC_INCLUDE_DIRS})
+        target_link_directories(PokittoEmu PRIVATE ${SDL2_STATIC_STATIC_LIBRARY_DIRS})
+        target_link_libraries(PokittoEmu PRIVATE ${SDL2_STATIC_STATIC_LIBRARIES})
 
         if(POKITTO_ENABLE_GDB OR POKITTO_ENABLE_PEX)
-            if(SDL2_NET_PC_STATIC_LIBRARIES)
-                target_link_directories(pokitto_native_services PUBLIC ${SDL2_NET_PC_LIBRARY_DIRS})
-                target_link_libraries(pokitto_native_services PUBLIC ${SDL2_NET_PC_STATIC_LIBRARIES})
-            elseif(TARGET SDL2_net::SDL2_net-static)
-                target_link_libraries(pokitto_native_services PUBLIC SDL2_net::SDL2_net-static)
-            elseif(TARGET SDL2_net::SDL2_net)
-                target_link_libraries(pokitto_native_services PUBLIC SDL2_net::SDL2_net)
+            if(NOT SDL2_NET_STATIC_FOUND)
+                message(FATAL_ERROR
+                    "POKITTO_STATIC requires a pkg-config module 'SDL2_net' with static libraries")
             endif()
+            target_include_directories(pokitto_native_services PUBLIC ${SDL2_NET_STATIC_INCLUDE_DIRS})
+            target_link_directories(pokitto_native_services PUBLIC ${SDL2_NET_STATIC_STATIC_LIBRARY_DIRS})
+            target_link_libraries(pokitto_native_services PUBLIC ${SDL2_NET_STATIC_STATIC_LIBRARIES})
         endif()
     else()
         if(TARGET SDL2::SDL2)
@@ -289,15 +282,6 @@ else()
             target_link_libraries(PokittoEmu PRIVATE SDL2::SDL2main)
         endif()
 
-        if(TARGET SDL2_image::SDL2_image)
-            target_link_libraries(PokittoEmu PRIVATE SDL2_image::SDL2_image)
-        elseif(TARGET PkgConfig::SDL2_IMAGE_PC)
-            target_link_libraries(PokittoEmu PRIVATE PkgConfig::SDL2_IMAGE_PC)
-        else()
-            target_include_directories(PokittoEmu PRIVATE ${SDL2_IMAGE_INCLUDE_DIRS})
-            target_link_libraries(PokittoEmu PRIVATE ${SDL2_IMAGE_LIBRARIES})
-        endif()
-
         if(POKITTO_ENABLE_GDB OR POKITTO_ENABLE_PEX)
             if(TARGET SDL2_net::SDL2_net)
                 target_link_libraries(pokitto_native_services PUBLIC SDL2_net::SDL2_net)
@@ -311,9 +295,7 @@ else()
     endif()
 
     if(POKITTO_STATIC)
-        if(TARGET SDL2::SDL2main)
-            target_link_libraries(PokittoEmu PRIVATE SDL2::SDL2main)
-        endif()
+        # (SDL2main and its dependencies come from the static pkg-config line.)
     endif()
 
     if(WIN32 AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

@@ -8,7 +8,6 @@
 #include <functional>
 #include <vector>
 #include <SDL2/SDL.h>
-#include <SDL2/SDL_image.h>
 #include "core/types.hpp"
 #include "frontend/initerror.hpp"
 
@@ -29,7 +28,6 @@ class SDL
     u32 gifNum = 0;
     u32 delay = 2;
     bool recording = false;
-    bool canTakeScreenshot = false;
     
     std::mutex eventmut;
     std::mutex gifmut;

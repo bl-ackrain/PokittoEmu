@@ -26,6 +26,7 @@
 #include "frontend/gdb.hpp"
 
 #include "frontend/app.hpp"
+#include "frontend/screenshot.hpp"
 #include "frontend/sdl.hpp"
 
 volatile bool hasQuit = false;
@@ -250,7 +251,7 @@ void setAudioSampleRate(u32 rate) {
 }
 
 extern "C" void takeScreenshot(){
-    IMG_SavePNG( sdl->vscreen, "screenshot.png" );    
+    saveSurfacePng( sdl->vscreen, "screenshot.png" );
 }
 
 void loop( void *_sdl ){

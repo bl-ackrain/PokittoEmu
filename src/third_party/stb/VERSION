@@ -1,0 +1,7 @@
+stb_image_write.h (Sean Barrett and contributors), public domain / MIT.
+
+Single-header PNG/JPEG/BMP/TGA writer used by src/frontend/screenshot.cpp to
+save screenshots without SDL2_image.
+
+To update: replace stb_image_write.h with the latest from
+https://github.com/nothings/stb and rebuild.
