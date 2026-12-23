@@ -33,6 +33,7 @@ jobs:
       run: |
         cmake -S . -B build/windows-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release
         cmake --build build/windows-x64
+        ctest --test-dir build/windows-x64 --output-on-failure
         mkdir -p dist
         cp build/windows-x64/PokittoEmu.exe dist/
         ldd build/windows-x64/PokittoEmu.exe | awk '{print $3}' | grep -i '^/ucrt64' | sort -u | xargs -r -I{} cp {} dist/
@@ -41,3 +42,15 @@ jobs:
       with:
         name: pokittoemu-windows-x86_64
         path: dist/
+    - shell: msys2 {0}
+      run: |
+        cmake -S . -B build/windows-x64-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DPOKITTO_STATIC=ON
+        cmake --build build/windows-x64-static
+        mkdir -p dist-static
+        cp build/windows-x64-static/PokittoEmu.exe dist-static/
+        strip dist-static/PokittoEmu.exe
+    - name: Archive static artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: pokittoemu-windows-x86_64-static
+        path: dist-static/

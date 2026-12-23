@@ -53,6 +53,15 @@
       }
     },
     {
+      "name": "windows-x64-static",
+      "displayName": "Windows x64 fully static (Release)",
+      "inherits": "windows-x64",
+      "binaryDir": "${sourceDir}/build/windows-x64-static",
+      "cacheVariables": {
+        "POKITTO_STATIC": "ON"
+      }
+    },
+    {
       "name": "macos",
       "displayName": "macOS (Release)",
       "binaryDir": "${sourceDir}/build/macos",
@@ -67,6 +76,7 @@
     { "name": "linux-x64", "configurePreset": "linux-x64" },
     { "name": "linux-x64-debug", "configurePreset": "linux-x64-debug" },
     { "name": "windows-x64", "configurePreset": "windows-x64" },
+    { "name": "windows-x64-static", "configurePreset": "windows-x64-static" },
     { "name": "macos", "configurePreset": "macos" }
   ]
 }

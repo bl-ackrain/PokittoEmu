@@ -147,6 +147,16 @@ ctest --test-dir build/windows-x64 --output-on-failure
 ./build/windows-x64/PokittoEmu.exe assets/file.bin
 ```
 
+For a self-contained executable that needs no SDL2 or runtime DLLs:
+
+```sh
+cmake -S . -B build/windows-x64-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DPOKITTO_STATIC=ON
+cmake --build build/windows-x64-static
+strip build/windows-x64-static/PokittoEmu.exe
+```
+
+(`POKITTO_STATIC` uses SDL2's static libraries, so the SDL2 package must ship them; MSYS2's does. On non-Windows platforms only the C++ runtime is linked statically.)
+
 ### Build Options
 
 | Option | Default | Description |
@@ -158,6 +168,7 @@ ctest --test-dir build/windows-x64 --output-on-failure
 | `POKITTO_WASM_SIMD` | `OFF` | Build WASM with `-msimd128` |
 | `POKITTO_WASM_LTO` | `ON` | Link-time optimization for WASM (`-flto`; ~9% smaller) |
 | `POKITTO_ENABLE_MENU` | `ON` | ImGui menu bar in the native frontend |
+| `POKITTO_STATIC` | `OFF` | Statically link the native frontend (no SDL2/runtime DLLs) |
 
 Example disabling native-only extras:
 
