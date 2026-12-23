@@ -1,7 +1,6 @@
 #include <iostream>
 #include <cstdio>
 #include <numeric>
-#include <SDL2/SDL.h>
 #include <fstream>
 
 #include <vector>

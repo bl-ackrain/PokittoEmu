@@ -1265,7 +1265,7 @@ namespace CPU
 	LOG(thumbD0);
 	if (Z_FLAG)
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();
@@ -1279,7 +1279,7 @@ namespace CPU
 	LOG(thumbD1);
 	if (!Z_FLAG)
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();
@@ -1293,7 +1293,7 @@ namespace CPU
 	LOG(thumbD2);
 	if (C_FLAG)
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();
@@ -1307,7 +1307,7 @@ namespace CPU
 	LOG(thumbD3);
 	if (!C_FLAG)
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();
@@ -1321,7 +1321,7 @@ namespace CPU
 	LOG(thumbD4);
 	if (N_FLAG)
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();
@@ -1335,7 +1335,7 @@ namespace CPU
 	LOG(thumbD5);
 	if (!N_FLAG)
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();
@@ -1349,7 +1349,7 @@ namespace CPU
 	LOG(thumbD6);
 	if (V_FLAG)
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();
@@ -1363,7 +1363,7 @@ namespace CPU
 	LOG(thumbD7);
 	if (!V_FLAG)
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();
@@ -1377,7 +1377,7 @@ namespace CPU
 	LOG(thumbD8);
 	if (C_FLAG && !Z_FLAG)
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();
@@ -1391,7 +1391,7 @@ namespace CPU
 	LOG(thumbD9);
 	if (!C_FLAG || Z_FLAG)
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();
@@ -1405,7 +1405,7 @@ namespace CPU
 	LOG(thumbDA);
 	if (N_FLAG == V_FLAG)
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();
@@ -1419,7 +1419,7 @@ namespace CPU
 	LOG(thumbDB);
 	if (N_FLAG != V_FLAG)
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();
@@ -1433,7 +1433,7 @@ namespace CPU
 	LOG(thumbDC);
 	if (!Z_FLAG && (N_FLAG == V_FLAG))
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();
@@ -1447,7 +1447,7 @@ namespace CPU
 	LOG(thumbDD);
 	if (Z_FLAG || (N_FLAG != V_FLAG))
 	{
-	    reg[15].I += ((s8)(opcode & 0xFF)) << 1;
+	    reg[15].I += u32(s8(opcode & 0xFF) * 2);
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH();

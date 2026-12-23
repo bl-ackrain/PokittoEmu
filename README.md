@@ -150,6 +150,7 @@ cmake --build build/windows-x64
 | `POKITTO_ENABLE_VERIFY` | `ON` | Enable verifier (Linux native only) |
 | `POKITTO_ENABLE_LIBARCHIVE` | `ON` | Enable `.zip`/`.pop` archive extraction (native) |
 | `POKITTO_WASM_SIMD` | `OFF` | Build WASM with `-msimd128` |
+| `POKITTO_WASM_LTO` | `ON` | Link-time optimization for WASM (`-flto`; ~9% smaller) |
 
 Example disabling native-only extras:
 
@@ -193,6 +194,24 @@ Browser support requires ES modules, `AudioWorklet`, `DecompressionStream('defla
 
 ## Testing
 
+### Core regression tests (native)
+
+`tests/core_test.cpp` is a headless test that needs no display or SDL. It boots `assets/file.bin` and `assets/file_gb.bin` for 120 frames, compares an RGB565 framebuffer hash against reference values, and checks malformed ROM handling, audio reads, reset and storage basics. It is registered with CTest:
+
+```sh
+cmake --preset windows-x64            # or linux-x64 / macos
+cmake --build --preset windows-x64
+ctest --test-dir build/windows-x64 --output-on-failure
+```
+
+### WASM regression test (Node)
+
+After building the `wasm` preset, the same framebuffer hashes and core API checks run in Node against the `web/` wrapper (the script shims `fetch` so the module can load the `.wasm` from disk):
+
+```sh
+node tests/wasm_test.mjs
+```
+
 ### Web frontend smoke tests
 
 The repository CI deploys `web/` to GitHub Pages. For a quick local check, serve `web/` as above, load the demo ROM, confirm the display renders and audio unlocks after a click, and drop a `.zip` with a `.bin` and extra data files to verify SD-card extraction.
@@ -203,12 +222,25 @@ The repository CI deploys `web/` to GitHub Pages. For a quick local check, serve
 ./build/linux-x64/PokittoEmu assets/file.bin
 ```
 
-### Sanitizer build (Linux)
+### Sanitizer builds
+
+Native ASan/UBSan (Linux):
 
 ```sh
 cmake --preset linux-x64-debug
 cmake --build --preset linux-x64-debug
 ./build/linux-x64-debug/PokittoEmu assets/file.bin
+```
+
+WASM UBSan:
+
+```sh
+cmake -S . -B build/wasm-ubsan -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE="$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake" \
+  -DCMAKE_CXX_FLAGS="-fsanitize=undefined -fno-sanitize-recover=all" \
+  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=undefined"
+cmake --build build/wasm-ubsan
+node tests/wasm_test.mjs
 ```
 
 ### Legacy CLI

@@ -12,6 +12,7 @@ option(POKITTO_ENABLE_PROF "Enable profiler (native)" ON)
 option(POKITTO_ENABLE_VERIFY "Enable verifier (Linux native only)" ON)
 option(POKITTO_ENABLE_LIBARCHIVE "Enable archive (.zip/.pop) extraction via libarchive (native)" ON)
 option(POKITTO_WASM_SIMD "Enable WebAssembly 128-bit SIMD (-msimd128)" OFF)
+option(POKITTO_WASM_LTO "Enable link-time optimization for WebAssembly (-flto)" ON)
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(POKITTO_ENABLE_VERIFY OFF)
@@ -128,6 +129,12 @@ if(EMSCRIPTEN)
         target_link_options(PokittoEmu PRIVATE -msimd128)
     endif()
 
+    if(POKITTO_WASM_LTO)
+        target_compile_options(pokitto_core PRIVATE -flto)
+        target_compile_options(PokittoEmu PRIVATE -flto)
+        target_link_options(PokittoEmu PRIVATE -flto)
+    endif()
+
 # ---------------------------------------------------------------------------
 # Native desktop target (SDL2 frontend)
 # ---------------------------------------------------------------------------
@@ -170,28 +177,45 @@ else()
         src/sdl.cpp
     )
 
+    # Native-only services (debugger, profiler, verifier, archive support) are
+    # shared by the desktop frontend and the headless core test. The core
+    # references some of them directly, so they are kept in one object library
+    # that both executables link.
+    set(NATIVE_SERVICES)
     if(POKITTO_ENABLE_GDB)
-        list(APPEND NATIVE_SOURCES src/gdb.cpp)
+        list(APPEND NATIVE_SERVICES src/gdb.cpp)
     endif()
     if(POKITTO_ENABLE_PEX)
-        list(APPEND NATIVE_SOURCES src/pex.cpp)
+        list(APPEND NATIVE_SERVICES src/pex.cpp)
     endif()
     if(POKITTO_ENABLE_PROF)
-        list(APPEND NATIVE_SOURCES src/prof.cpp)
+        list(APPEND NATIVE_SERVICES src/prof.cpp)
     endif()
     if(POKITTO_ENABLE_VERIFY)
-        list(APPEND NATIVE_SOURCES src/verify.cpp)
+        list(APPEND NATIVE_SERVICES src/verify.cpp)
     endif()
 
     if(POKITTO_ENABLE_LIBARCHIVE)
         find_package(LibArchive REQUIRED)
-        list(APPEND NATIVE_SOURCES src/zip2fat.cpp)
+        list(APPEND NATIVE_SERVICES src/zip2fat.cpp)
     endif()
+
+    if(NATIVE_SERVICES)
+        add_library(pokitto_native_services OBJECT ${NATIVE_SERVICES})
+        target_link_libraries(pokitto_native_services PUBLIC pokitto_core)
+        if(POKITTO_ENABLE_LIBARCHIVE)
+            target_link_libraries(pokitto_native_services PUBLIC LibArchive::LibArchive)
+        endif()
+    endif()
+
     add_executable(PokittoEmu ${NATIVE_SOURCES})
     target_link_libraries(PokittoEmu PRIVATE
         pokitto_core
         Threads::Threads
     )
+    if(TARGET pokitto_native_services)
+        target_link_libraries(PokittoEmu PRIVATE pokitto_native_services)
+    endif()
 
     if(TARGET SDL2::SDL2)
         target_link_libraries(PokittoEmu PRIVATE SDL2::SDL2)
@@ -217,20 +241,32 @@ else()
 
     if(POKITTO_ENABLE_GDB OR POKITTO_ENABLE_PEX)
         if(TARGET SDL2_net::SDL2_net)
-            target_link_libraries(PokittoEmu PRIVATE SDL2_net::SDL2_net)
+            target_link_libraries(pokitto_native_services PUBLIC SDL2_net::SDL2_net)
         elseif(TARGET PkgConfig::SDL2_NET_PC)
-            target_link_libraries(PokittoEmu PRIVATE PkgConfig::SDL2_NET_PC)
+            target_link_libraries(pokitto_native_services PUBLIC PkgConfig::SDL2_NET_PC)
         else()
-            target_include_directories(PokittoEmu PRIVATE ${SDL2_NET_INCLUDE_DIRS})
-            target_link_libraries(PokittoEmu PRIVATE ${SDL2_NET_LIBRARIES})
+            target_include_directories(pokitto_native_services PUBLIC ${SDL2_NET_INCLUDE_DIRS})
+            target_link_libraries(pokitto_native_services PUBLIC ${SDL2_NET_LIBRARIES})
         endif()
-    endif()
-
-    if(POKITTO_ENABLE_LIBARCHIVE)
-        target_link_libraries(PokittoEmu PRIVATE LibArchive::LibArchive)
     endif()
 
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(PokittoEmu PRIVATE -Wno-comment)
     endif()
+
+    # -----------------------------------------------------------------------
+    # Headless core regression test (console only, no SDL dependency)
+    # -----------------------------------------------------------------------
+    enable_testing()
+    add_executable(pokitto_core_test tests/core_test.cpp)
+    target_link_libraries(pokitto_core_test PRIVATE pokitto_core)
+    if(TARGET pokitto_native_services)
+        target_link_libraries(pokitto_core_test PRIVATE pokitto_native_services)
+    endif()
+    add_test(NAME pokitto_core_test
+        COMMAND pokitto_core_test ${CMAKE_SOURCE_DIR}/assets/file.bin
+    )
+    add_test(NAME pokitto_core_test_gb
+        COMMAND pokitto_core_test ${CMAKE_SOURCE_DIR}/assets/file_gb.bin
+    )
 endif()
