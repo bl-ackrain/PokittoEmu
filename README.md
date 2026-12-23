@@ -128,15 +128,20 @@ cmake --build --preset macos
 ./build/macos/PokittoEmu assets/file.bin
 ```
 
-#### Windows (MSYS2 MINGW64)
+#### Windows (MSYS2 UCRT64)
+
+Use the **MSYS2 UCRT64** shell (`C:\msys64\ucrt64.exe`). The legacy MINGW64 environment no longer ships `sdl2-image`/`sdl2-net` on current mirrors. Note the SDL2 package names: the base library is uppercase `SDL2`, while the add-ons are lowercase (`sdl2-image`, `sdl2-net`). If the base `SDL2` package is not available in your mirror, install `mingw-w64-ucrt-x86_64-sdl2-compat` instead (it provides the SDL2 API).
 
 ```sh
-pacman -S --needed base-devel mingw-w64-x86_64-toolchain \
-  mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja \
-  mingw-w64-x86_64-SDL2 mingw-w64-x86_64-SDL2_image \
-  mingw-w64-x86_64-SDL2_net mingw-w64-x86_64-libarchive
+pacman -Syu
+pacman -S --needed base-devel mingw-w64-ucrt-x86_64-toolchain \
+  mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja \
+  mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-SDL2 \
+  mingw-w64-ucrt-x86_64-sdl2-image mingw-w64-ucrt-x86_64-sdl2-net \
+  mingw-w64-ucrt-x86_64-libarchive
 cmake -S . -B build/windows-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/windows-x64
+ctest --test-dir build/windows-x64 --output-on-failure
 ./build/windows-x64/PokittoEmu.exe assets/file.bin
 ```
 
