@@ -30,7 +30,8 @@
 
 volatile bool hasQuit = false;
 std::string eepromPath;
-std::string srcPath = "file.bin";
+// Empty until a ROM is given on the command line or loaded from the menu.
+std::string srcPath;
 std::string imgPath, outImgPath;
 static std::chrono::time_point<std::chrono::high_resolution_clock> start;
 
@@ -163,9 +164,10 @@ volatile EmuState emustate = EmuState::RUNNING;
 
 extern "C" void reset(){
     emustate = EmuState::STOPPED;
-    loadBin( srcPath );
+    if( !srcPath.empty() )
+        loadBin( srcPath );
     CPU::reset();
-    emustate = EmuState::RUNNING;
+    emustate = srcPath.empty() ? EmuState::STOPPED : EmuState::RUNNING;
 }
 
 // --- Runtime actions used by the ImGui menu (run on the emulation thread) ---
@@ -348,14 +350,20 @@ int main( int argc, char * argv[] ){
 
         srcPath = std::regex_replace( srcPath, std::regex(R"(\.elf$)", std::regex_constants::icase), ".bin" );
 
-        if (convertFile(srcPath)) {
-        } else if ( !loadBin( srcPath ) ){
-            std::cerr << "Error: Could not load file. [" << srcPath << "]" << std::endl;
-            return 1;
-        }
+        // With no file argument the window opens on an empty (black) screen;
+        // a ROM can then be loaded from the menu.
+        if( !srcPath.empty() ){
+            if (convertFile(srcPath)) {
+            } else if ( !loadBin( srcPath ) ){
+                std::cerr << "Error: Could not load file. [" << srcPath << "]" << std::endl;
+                return 1;
+            }
 
-        eepromPath = std::regex_replace( srcPath, std::regex(R"(\.[a-z]*$)", std::regex_constants::icase), ".eeprom");
-        loadEeprom( eepromPath );
+            eepromPath = std::regex_replace( srcPath, std::regex(R"(\.[a-z]*$)", std::regex_constants::icase), ".eeprom");
+            loadEeprom( eepromPath );
+        } else {
+            emustate = EmuState::STOPPED;
+        }
 
 	if( debuggerPort && !GDB::init( debuggerPort ) )
 	    throw InitError("\\o/");

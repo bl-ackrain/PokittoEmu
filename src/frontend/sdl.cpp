@@ -1,5 +1,6 @@
 #include "frontend/sdl.hpp"
 #include <algorithm>
+#include <cstring>
 #include <math.h>
 #if defined(POKITTO_ENABLE_GDB) || defined(POKITTO_ENABLE_PEX)
 #include <SDL2/SDL_net.h>
@@ -112,6 +113,8 @@ SDL::SDL( Uint32 flags )
 	throw InitError(SDL_GetError());
 
     SDL_LockSurface(vscreen);
+    std::memset(vscreen->pixels, 0, size_t(vscreen->pitch) * vscreen->h);
+    SCREEN::dirty = true;
     SCREEN::LCD = (u16 *) vscreen->pixels;
 
     SDL_JoystickEventState(SDL_ENABLE);
