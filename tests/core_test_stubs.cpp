@@ -6,10 +6,10 @@
 // it only needs these symbols to exist. Guarded by the same macros that select
 // the real services so exactly one definition is active per configuration.
 
-#include "types.hpp"
-#include "mmu.hpp"
-#include "gdb.hpp"
-#include "prof.hpp"
+#include "core/types.hpp"
+#include "core/mmu.hpp"
+#include "frontend/gdb.hpp"
+#include "frontend/prof.hpp"
 
 #ifdef POKITTO_ENABLE_GDB
 namespace GDB {

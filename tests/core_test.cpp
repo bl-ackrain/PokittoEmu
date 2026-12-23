@@ -17,12 +17,12 @@
 #include <string>
 #include <vector>
 
-#include "emulator.hpp"
-#include "sd.hpp"
-#include "zip2fat.hpp"
-#include "FatFs/ff.h"
-#include "FatFs/yapfs.hpp"
-#include "miniz/miniz.h"
+#include "core/emulator.hpp"
+#include "core/sd.hpp"
+#include "frontend/zip2fat.hpp"
+#include "third_party/FatFs/ff.h"
+#include "third_party/FatFs/yapfs.hpp"
+#include "third_party/miniz/miniz.h"
 
 namespace {
 

@@ -1,7 +1,7 @@
 #include <cstdint>
 #include <cstdlib>
 
-#include "emulator.hpp"
+#include "core/emulator.hpp"
 
 // Emscripten entry point for JS-side memory helpers. The rest of the emulator
 // C API is implemented in src/emulator.cpp and linked into pokitto_core.

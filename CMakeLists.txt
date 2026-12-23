@@ -41,30 +41,30 @@ endif()
 # Platform-independent emulator core (no SDL2 dependency)
 # ---------------------------------------------------------------------------
 add_library(pokitto_core STATIC
-    src/adc.cpp
-    src/audio.cpp
-    src/cpu.cpp
-    src/emulator.cpp
-    src/gpio.cpp
-    src/iap.cpp
-    src/iocon.cpp
-    src/loadBin.cpp
-    src/loadEeprom.cpp
-    src/mmu.cpp
-    src/rtc.cpp
-    src/screen.cpp
-    src/sct.cpp
-    src/sd.cpp
-    src/sd_builder.cpp
-    src/spi.cpp
-    src/stubs.cpp
-    src/sys.cpp
-    src/thumb2.cpp
-    src/timers.cpp
-    src/usart.cpp
-    src/FatFs/diskio.cpp
-    src/FatFs/ff.c
-    src/FatFs/ffunicode.c
+    src/core/adc.cpp
+    src/core/audio.cpp
+    src/core/cpu.cpp
+    src/core/emulator.cpp
+    src/core/gpio.cpp
+    src/core/iap.cpp
+    src/core/iocon.cpp
+    src/core/loadBin.cpp
+    src/core/loadEeprom.cpp
+    src/core/mmu.cpp
+    src/core/rtc.cpp
+    src/core/screen.cpp
+    src/core/sct.cpp
+    src/core/sd.cpp
+    src/core/sd_builder.cpp
+    src/core/spi.cpp
+    src/core/stubs.cpp
+    src/core/sys.cpp
+    src/core/thumb2.cpp
+    src/core/timers.cpp
+    src/core/usart.cpp
+    src/third_party/FatFs/diskio.cpp
+    src/third_party/FatFs/ff.c
+    src/third_party/FatFs/ffunicode.c
 )
 
 target_include_directories(pokitto_core PUBLIC
@@ -166,10 +166,10 @@ else()
     endif()
 
     set(NATIVE_SOURCES
-        src/audio_sdl.cpp
-        src/main.cpp
-        src/scale2x.cpp
-        src/sdl.cpp
+        src/frontend/audio_sdl.cpp
+        src/frontend/main.cpp
+        src/frontend/scale2x.cpp
+        src/frontend/sdl.cpp
     )
 
     # Native-only services (debugger, profiler, verifier, archive support) are
@@ -178,16 +178,16 @@ else()
     # that both executables link.
     set(NATIVE_SERVICES)
     if(POKITTO_ENABLE_GDB)
-        list(APPEND NATIVE_SERVICES src/gdb.cpp)
+        list(APPEND NATIVE_SERVICES src/frontend/gdb.cpp)
     endif()
     if(POKITTO_ENABLE_PEX)
-        list(APPEND NATIVE_SERVICES src/pex.cpp)
+        list(APPEND NATIVE_SERVICES src/frontend/pex.cpp)
     endif()
     if(POKITTO_ENABLE_PROF)
-        list(APPEND NATIVE_SERVICES src/prof.cpp)
+        list(APPEND NATIVE_SERVICES src/frontend/prof.cpp)
     endif()
     if(POKITTO_ENABLE_VERIFY)
-        list(APPEND NATIVE_SERVICES src/verify.cpp)
+        list(APPEND NATIVE_SERVICES src/frontend/verify.cpp)
     endif()
 
     if(NATIVE_SERVICES)
@@ -198,8 +198,8 @@ else()
     # Archive support (.zip/.pop extraction into an SD image) via vendored
     # miniz; part of the native frontend, not the WASM core.
     add_library(pokitto_archive STATIC
-        src/miniz/miniz.c
-        src/zip2fat.cpp
+        src/third_party/miniz/miniz.c
+        src/frontend/zip2fat.cpp
     )
     target_link_libraries(pokitto_archive PUBLIC pokitto_core)
 
@@ -263,3 +263,4 @@ else()
         COMMAND pokitto_core_test ${CMAKE_SOURCE_DIR}/assets/file_gb.bin
     )
 endif()
+
