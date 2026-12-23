@@ -1,5 +1,8 @@
 #pragma once
 
+#include <exception>
+#include <string>
+
 class InitError : public std::exception
 {
     std::string msg;

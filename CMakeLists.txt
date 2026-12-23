@@ -258,11 +258,8 @@ else()
     # Headless core regression test (console only, no SDL dependency)
     # -----------------------------------------------------------------------
     enable_testing()
-    add_executable(pokitto_core_test tests/core_test.cpp)
+    add_executable(pokitto_core_test tests/core_test.cpp tests/core_test_stubs.cpp)
     target_link_libraries(pokitto_core_test PRIVATE pokitto_core)
-    if(TARGET pokitto_native_services)
-        target_link_libraries(pokitto_core_test PRIVATE pokitto_native_services)
-    endif()
     add_test(NAME pokitto_core_test
         COMMAND pokitto_core_test ${CMAKE_SOURCE_DIR}/assets/file.bin
     )
