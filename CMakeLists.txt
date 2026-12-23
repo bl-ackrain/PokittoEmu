@@ -12,6 +12,7 @@ option(POKITTO_ENABLE_PROF "Enable profiler (native)" ON)
 option(POKITTO_ENABLE_VERIFY "Enable verifier (Linux native only)" ON)
 option(POKITTO_WASM_SIMD "Enable WebAssembly 128-bit SIMD (-msimd128)" OFF)
 option(POKITTO_WASM_LTO "Enable link-time optimization for WebAssembly (-flto)" ON)
+option(POKITTO_ENABLE_MENU "Enable the ImGui menu bar in the native frontend" ON)
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(POKITTO_ENABLE_VERIFY OFF)
@@ -172,6 +173,18 @@ else()
         src/frontend/sdl.cpp
     )
 
+    if(POKITTO_ENABLE_MENU)
+        list(APPEND NATIVE_SOURCES
+            src/frontend/menu.cpp
+            src/third_party/imgui/imgui.cpp
+            src/third_party/imgui/imgui_draw.cpp
+            src/third_party/imgui/imgui_tables.cpp
+            src/third_party/imgui/imgui_widgets.cpp
+            src/third_party/imgui/backends/imgui_impl_sdl2.cpp
+            src/third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp
+        )
+    endif()
+
     # Native-only services (debugger, profiler, verifier, archive support) are
     # shared by the desktop frontend and the headless core test. The core
     # references some of them directly, so they are kept in one object library
@@ -212,6 +225,20 @@ else()
         target_link_libraries(PokittoEmu PRIVATE pokitto_native_services)
     endif()
     target_link_libraries(PokittoEmu PRIVATE pokitto_archive)
+
+    if(POKITTO_ENABLE_MENU)
+        target_compile_definitions(PokittoEmu PRIVATE POKITTO_ENABLE_MENU)
+        target_include_directories(PokittoEmu PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/imgui
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/imgui/backends
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/portable-file-dialogs
+        )
+        if(WIN32)
+            # COM/Win32 libraries used by portable-file-dialogs.
+            target_link_libraries(PokittoEmu PRIVATE
+                comdlg32 ole32 shell32 userenv uuid oleaut32)
+        endif()
+    endif()
 
     if(TARGET SDL2::SDL2)
         target_link_libraries(PokittoEmu PRIVATE SDL2::SDL2)

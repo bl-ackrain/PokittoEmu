@@ -3,6 +3,11 @@
 #if defined(POKITTO_ENABLE_GDB) || defined(POKITTO_ENABLE_PEX)
 #include <SDL2/SDL_net.h>
 #endif
+#ifdef POKITTO_ENABLE_MENU
+#include "imgui.h"
+#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdlrenderer2.h"
+#endif
 #include <mutex>
 #include <atomic>
 #include "core/cpu.hpp"
@@ -114,6 +119,18 @@ SDL::SDL( Uint32 flags )
     for( u32 i=0; i<numJoysticks; ++i ){
         joysticks[i] = SDL_JoystickOpen(i);
     }
+
+#ifdef POKITTO_ENABLE_MENU
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO &io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.IniFilename = nullptr; // no imgui.ini clutter next to the ROM
+    ImGui::StyleColorsDark();
+    ImGui_ImplSDL2_InitForSDLRenderer( m_window, m_renderer );
+    ImGui_ImplSDLRenderer2_Init( m_renderer );
+    fpsStart = SDL_GetTicks();
+#endif
 }
 
 SDL::~SDL()
@@ -125,6 +142,12 @@ SDL::~SDL()
 
     if( recording )
 	toggleRecording();
+
+#ifdef POKITTO_ENABLE_MENU
+    ImGui_ImplSDLRenderer2_Shutdown();
+    ImGui_ImplSDL2_Shutdown();
+    ImGui::DestroyContext();
+#endif
 
     if( m_texture )
 	SDL_DestroyTexture( m_texture );
@@ -179,6 +202,23 @@ void SDL::savePNG(){
 void SDL::draw(){
     if( !SCREEN::dirty ){
 	delay+=2;
+#ifdef POKITTO_ENABLE_MENU
+        // Keep the menu interactive while the emulated screen is static.
+        const u32 now = SDL_GetTicks();
+        if( now - lastIdleDraw >= 16 ){
+            lastIdleDraw = now;
+            SDL_RenderClear( m_renderer );
+            if(useScale2X){
+                SDL_RenderCopy( m_renderer, m_texture, nullptr, nullptr );
+            }else{
+                SDL_Rect src{0, 0, 220, 176};
+                SDL_RenderCopy( m_renderer, m_texture, &src, nullptr );
+            }
+            drawMenu();
+            SDL_RenderPresent( m_renderer );
+            return;
+        }
+#endif
 	std::this_thread::sleep_for( 10ms );
 	return;
     }
@@ -253,8 +293,18 @@ void SDL::draw(){
         SDL_SetRenderDrawColor( m_renderer, 0, 0, 0, 255 );
     }
 
+#ifdef POKITTO_ENABLE_MENU
+    drawMenu();
+    updateFps();
+#endif
+
     SDL_RenderPresent( m_renderer );
 
+}
+
+void SDL::post(EventHandler handler){
+    std::lock_guard<std::mutex> lock(eventmut);
+    eventHandlers.push_back(std::move(handler));
 }
 
 void SDL::emitEvents(){
@@ -280,6 +330,12 @@ void SDL::checkEvents(){
     }
 
     while (SDL_PollEvent(&e)) {
+#ifdef POKITTO_ENABLE_MENU
+        ImGui_ImplSDL2_ProcessEvent(&e);
+        const bool menuCapturesKeyboard = ImGui::GetIO().WantCaptureKeyboard;
+#else
+        const bool menuCapturesKeyboard = false;
+#endif
 	std::lock_guard<std::mutex> lock(eventmut);
 
         if( e.type == SDL_WINDOWEVENT ){
@@ -386,7 +442,7 @@ void SDL::checkEvents(){
             }
         }
 
-	if( e.type == SDL_KEYUP ){
+	if( e.type == SDL_KEYUP && !menuCapturesKeyboard ){
 	    switch( e.key.keysym.sym ){
             case SDLK_w:
             {
@@ -468,7 +524,7 @@ void SDL::checkEvents(){
 	if( emustate == EmuState::STOPPED )
 	    continue;
 
-	if( e.type == SDL_KEYDOWN || e.type == SDL_KEYUP ){
+	if( (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && !menuCapturesKeyboard ){
 	    u32 btnState = e.type == SDL_KEYDOWN;
 	    switch( e.key.keysym.sym ){
 	    case SDLK_F3:

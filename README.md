@@ -157,6 +157,7 @@ ctest --test-dir build/windows-x64 --output-on-failure
 | `POKITTO_ENABLE_VERIFY` | `ON` | Enable verifier (Linux native only) |
 | `POKITTO_WASM_SIMD` | `OFF` | Build WASM with `-msimd128` |
 | `POKITTO_WASM_LTO` | `ON` | Link-time optimization for WASM (`-flto`; ~9% smaller) |
+| `POKITTO_ENABLE_MENU` | `ON` | ImGui menu bar in the native frontend |
 
 Example disabling native-only extras:
 
@@ -291,6 +292,21 @@ Note: Relative or absolute paths are both supported. The above syntax also works
 | F          | Flash button             |
 
 Screenshots and recorded GIFs will be saved in the same folder as the currently-running game.
+
+## Native Menu
+
+The desktop frontend has an in-window menu bar (Dear ImGui), enabled by default:
+
+| Menu | Entries |
+| ---- | ------- |
+| **File** | Load ROM… (`.bin`/`.pop`/`.zip`), Recent ROMs, Load/Save SD image, Load/Save EEPROM, Screenshot, Record GIF, Quit |
+| **Emulation** | Pause/Resume, Reset, Speed (1x / 2x / 4x / unlimited) |
+| **Video** | Scale2x, Integer scaling, Fullscreen, Window size (1x–6x) |
+| **Audio** | Mute, Volume, Sample rate (8–48 kHz) |
+| **Debug** | Ignore bad writes, Statistics window |
+| **Help** | Keyboard shortcuts, About |
+
+Configure with `-DPOKITTO_ENABLE_MENU=OFF` to build without it.
 
 ## CLI Options
 

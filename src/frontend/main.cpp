@@ -3,6 +3,7 @@
 #include <regex>
 #include <iostream>
 #include <fstream>
+#include <cstdio>
 #include <chrono>
 
 #include "core/cpu.hpp"
@@ -24,6 +25,7 @@
 #include "frontend/zip2fat.hpp"
 #include "frontend/gdb.hpp"
 
+#include "frontend/app.hpp"
 #include "frontend/sdl.hpp"
 
 volatile bool hasQuit = false;
@@ -31,6 +33,8 @@ std::string eepromPath;
 std::string srcPath = "file.bin";
 std::string imgPath, outImgPath;
 static std::chrono::time_point<std::chrono::high_resolution_clock> start;
+
+std::atomic<u32> speedMultiplier{1};
 
 bool verifier = false,
     autorec = false;
@@ -164,6 +168,85 @@ extern "C" void reset(){
     emustate = EmuState::RUNNING;
 }
 
+// --- Runtime actions used by the ImGui menu (run on the emulation thread) ---
+
+bool loadRomFile(const std::string &path) {
+    const EmuState previous = emustate;
+    emustate = EmuState::STOPPED;
+
+    srcPath = std::regex_replace(path, std::regex(R"(\.elf$)", std::regex_constants::icase), ".bin");
+
+    const bool fromArchive = convertFile(srcPath);
+    if (!fromArchive && !loadBin(srcPath)) {
+        std::cerr << "Error: Could not load file. [" << srcPath << "]" << std::endl;
+        emustate = previous;
+        return false;
+    }
+
+    eepromPath = std::regex_replace(srcPath, std::regex(R"(\.[a-z]*$)", std::regex_constants::icase), ".eeprom");
+    loadEeprom(eepromPath);
+
+    // A fresh boot: randomize RAM and reinitialize the peripherals, but keep
+    // the SD image that convertFile() just built from the archive.
+    MMU::init();
+    if (fromArchive)
+        SD::init("", outImgPath);
+    else
+        SD::init(imgPath, outImgPath);
+    SPI::spi0Out(SD::write);
+
+    CPU::init();
+    CPU::reset();
+
+    emustate = EmuState::RUNNING;
+    return true;
+}
+
+void loadSdImageFile(const std::string &path) {
+    if (!SD::init(path, outImgPath)) {
+        std::cerr << "Error: Could not open image file. [" << path << "]" << std::endl;
+        return;
+    }
+    imgPath = path;
+    SPI::spi0Out(SD::write);
+    CPU::reset();
+}
+
+void loadEepromFile(const std::string &path) {
+    if (!loadEeprom(path)) {
+        std::cerr << "Error: Could not read EEPROM file. [" << path << "]" << std::endl;
+        return;
+    }
+    eepromPath = path;
+}
+
+void saveSdImageFile(const std::string &path) {
+    if (!SD::image || SD::length == 0)
+        return;
+    std::ofstream os(path.c_str(), std::ios::binary);
+    if (!os.is_open()) {
+        std::cerr << "Error: Could not write SD image. [" << path << "]" << std::endl;
+        return;
+    }
+    os.write(reinterpret_cast<const char *>(SD::image.get()), SD::length);
+}
+
+void saveEepromFile(const std::string &path) {
+    FILE *fp = std::fopen(path.c_str(), "wb");
+    if (!fp) {
+        std::cerr << "Error: Could not write EEPROM file. [" << path << "]" << std::endl;
+        return;
+    }
+    std::fwrite(MMU::eeprom, 1, sizeof(MMU::eeprom), fp);
+    std::fclose(fp);
+    MMU::eepromDirty = false;
+}
+
+void setAudioSampleRate(u32 rate) {
+    AUDIO::init(rate);
+    AUDIO_SDL::init(rate);
+}
+
 extern "C" void takeScreenshot(){
     IMG_SavePNG( sdl->vscreen, "screenshot.png" );    
 }
@@ -193,11 +276,16 @@ void loop( void *_sdl ){
             if (delta > 100000) {
                 delta = 100000;
             }
-            if (delta < 11000) {
+            const u32 speed = speedMultiplier.load(std::memory_order_relaxed);
+            if (delta < 11000 && speed == 1) {
                 std::this_thread::sleep_for(1ms);
             } else {
                 prevTime = now;
                 u32 max = (SYS::SYSPLLCTRL == 0x25 ? 72 : 45) * delta;
+                if (speed == 0)
+                    max = 0x7FFFFFFFu;
+                else if (speed > 1)
+                    max = u32(u64(max) * speed);
 
                 for( u32 opcount=0; opcount<max && emustate == EmuState::RUNNING; ){
                     u32 tti = max-opcount;

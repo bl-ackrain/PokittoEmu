@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <unordered_map>
 #include <thread>
 #include <mutex>
@@ -32,6 +33,31 @@ class SDL
     
     std::mutex eventmut;
     std::mutex gifmut;
+
+    // Queue an action to run on the emulation thread.
+    void post(EventHandler handler);
+
+#ifdef POKITTO_ENABLE_MENU
+    bool integerScale = true;
+    bool fullscreen = false;
+    bool showStats = false;
+    bool showControlsWindow = false;
+    bool showAboutWindow = false;
+    float menuVolume = 1.0f;
+    bool menuMuted = false;
+    u32 fps = 0;
+    u32 fpsFrames = 0;
+    u32 fpsStart = 0;
+    u32 lastIdleDraw = 0;
+    std::vector<std::string> recentRoms;
+
+    void drawMenu();
+    void updateFps();
+    void openRom(const std::string &path);
+    void pushRomDialog();
+    void pushSdImageDialog(bool save);
+    void pushEepromDialog(bool save);
+#endif
 
 public:
     u32 screenshot = 0;
