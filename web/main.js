@@ -433,6 +433,9 @@ async function loadRom(bytes, name) {
     throw new Error(`"${romName}" could not be loaded as a Pokitto ROM.`);
   }
 
+  // The core fully resets the machine on ROM load; reset the frontend state
+  // around it too so the new game always starts running with clean audio.
+  emulator.setPaused(false);
   audio.clear();
 
   // Restore (or clear) per-ROM EEPROM.
