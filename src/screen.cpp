@@ -2,7 +2,6 @@
 #include <thread>
 #include <mutex>
 #include "types.hpp"
-#include <SDL2/SDL.h>
 
 extern u32 verbose;
 

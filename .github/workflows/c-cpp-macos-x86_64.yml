@@ -1,4 +1,4 @@
-name: MacOS x86_64
+name: MacOS
 
 on:
   push:
@@ -6,27 +6,24 @@ on:
   pull_request:
     branches: [ master ]
 
-env:
-  LD_FLAGS: -L/usr/local/opt/libarchive/lib
-  CXX_FLAGS: -I/usr/local/opt/libarchive/include
-
 jobs:
   build:
-
     runs-on: macos-latest
 
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@v4
       with:
         submodules: 'true'
     - name: install-dependencies
-      run: brew install sdl2 sdl2_image sdl2_net libarchive
-    - name: make
-      run: make -j 4
+      run: brew install cmake sdl2 sdl2_image sdl2_net libarchive
+    - name: Configure
+      run: cmake --preset macos -DCMAKE_PREFIX_PATH="$(brew --prefix)"
+    - name: Build
+      run: cmake --build --preset macos
     - name: package
       run: ./package_macosx
     - name: Archive production artifacts
-      uses: actions/upload-artifact@v2
+      uses: actions/upload-artifact@v4
       with:
-        name: pokittoemu-macos-11-x86_64
+        name: pokittoemu-macos
         path: PokittoEmu.app

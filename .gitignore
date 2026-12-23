@@ -2,4 +2,6 @@
 lib
 BUILD
 ONLINE
+build/*
+!build/.gitkeep
 *~

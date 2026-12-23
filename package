@@ -29,7 +29,7 @@ add()
 out=$(pwd)
 src=$(pwd)
 
-cp BUILD/PokittoEmu ./pokittoemu
+cp build/linux-x64/PokittoEmu ./pokittoemu
 add pokittoemu
 
 rm libc.so*
@@ -44,11 +44,11 @@ mkdir PokittoEmu/usr
 mkdir PokittoEmu/usr/bin
 mkdir PokittoEmu/usr/lib
 
-cp PokittoEmu.desktop PokittoEmu/
-cp icon.png PokittoEmu/pokittoemu.png
+cp assets/PokittoEmu.desktop PokittoEmu/
+cp assets/icon.png PokittoEmu/pokittoemu.png
 
 mv pokittoemu PokittoEmu/usr/bin
-mv file.bin PokittoEmu/usr/bin
+cp assets/file.bin PokittoEmu/usr/bin
 mv *.so* PokittoEmu/usr/lib
 
 wget https://github.com/AppImage/AppImageKit/releases/download/13/AppRun-x86_64 -O PokittoEmu/AppRun

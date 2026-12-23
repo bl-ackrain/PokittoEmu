@@ -1,11 +1,13 @@
 #!/bin/sh
 
+set -e
 package=PokittoEmu.app/PokittoEmu.app
 macos=$package/Contents/MacOS
 mkdir -p $macos
-chmod +x pokittoemu
-cp ./pokittoemu $macos
-cp -r ./data $macos
+chmod +x build/macos/PokittoEmu
+cp ./build/macos/PokittoEmu $macos/PokittoEmu
+mkdir -p $macos/data
+cp ./assets/file.bin $macos/data/
 
 echo '<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -24,29 +26,17 @@ echo '<?xml version="1.0" encoding="UTF-8"?>
 </dict>
 </plist>' > $package/Contents/Info.plist
 
+BREW_PREFIX=${BREW_PREFIX:-$(brew --prefix)}
 
-
-# List from:
-# DYLD_PRINT_LIBRARIES=1 DYLD_PRINT_LIBRARIES_POST_LAUNCH=1 ./pokittoemu > /dev/null
-
-declare -a dependencies=(
-"/usr/local/opt/libpng/lib/libpng16.16.dylib"
-"/usr/local/opt/jpeg/lib/libjpeg.9.dylib"
-"/usr/local/opt/libtiff/lib/libtiff.5.dylib"
-"/usr/local/opt/webp/lib/libwebp.7.dylib"
-"/usr/local/opt/sdl2/lib/libSDL2-2.0.0.dylib"
-"/usr/local/opt/sdl2_image/lib/libSDL2_image-2.0.0.dylib"
-)
-
-for srcname in "${dependencies[@]}"
-do
-   filename=$(basename $srcname)
-   echo "Adding dependency $srcname"
-   install_name_tool -change $srcname $filename $macos/pokittoemu
-   cp $srcname $macos
-   chmod +w "$macos/$filename"
-   for depname in "${dependencies[@]}"
-   do
-      install_name_tool -change $depname $(basename $depname) "$macos/$filename"
-   done
+# Collect direct dylib dependencies reported by otool.
+otool -L "$macos/PokittoEmu" | awk 'NR>1 {print $1}' | while read srcname; do
+    filename=$(basename "$srcname")
+    if [ "$srcname" != "$filename" ]; then
+        install_name_tool -change "$srcname" "$filename" "$macos/PokittoEmu"
+    fi
+    if [ -f "$srcname" ]; then
+        cp "$srcname" "$macos/$filename"
+        chmod +w "$macos/$filename"
+        install_name_tool -change "$srcname" "$filename" "$macos/$filename" 2>/dev/null || true
+    fi
 done

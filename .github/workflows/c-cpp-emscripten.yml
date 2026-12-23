@@ -17,24 +17,30 @@ concurrency:
 
 jobs:
   build:
-
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@v4
       with:
         submodules: 'true'
-    - uses: mymindstorm/setup-emsdk@v11
-    - name: make
-      run: make -j 4 -f Makefile.wasm
-    - name: Copy Files
-      run: cp -r ONLINE/* emscripten/
-    - name: Upload artifact
-      uses: actions/upload-pages-artifact@v1
+    - uses: mymindstorm/setup-emsdk@v14
       with:
-        path: 'emscripten'
+        version: latest
+    - name: Configure
+      run: cmake --preset wasm
+    - name: Build
+      run: cmake --build --preset wasm
+    - name: Stage Pages site
+      run: |
+        mkdir -p site
+        cp emscripten/index.html site/index.html
+        cp build/wasm/PokittoEmu.js site/
+        cp build/wasm/PokittoEmu.wasm site/
+    - name: Upload artifact
+      uses: actions/upload-pages-artifact@v3
+      with:
+        path: 'site'
 
-  # Deployment job
   deploy:
     environment:
       name: github-pages
@@ -43,7 +49,7 @@ jobs:
     needs: build
     steps:
       - name: Setup Pages
-        uses: actions/configure-pages@v2
+        uses: actions/configure-pages@v5
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v1
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,44 @@
+name: Windows x86_64
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: MINGW64
+        release: false
+        update: false
+        install: >-
+          base-devel
+          git
+          mingw-w64-x86_64-toolchain
+          mingw-w64-x86_64-cmake
+          mingw-w64-x86_64-ninja
+          mingw-w64-x86_64-pkgconf
+          mingw-w64-x86_64-SDL2
+          mingw-w64-x86_64-SDL2_image
+          mingw-w64-x86_64-SDL2_net
+          mingw-w64-x86_64-libarchive
+    - uses: actions/checkout@v4
+      with:
+        submodules: 'true'
+    - shell: msys2 {0}
+      run: |
+        cmake -S . -B build/windows-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release
+        cmake --build build/windows-x64
+        mkdir -p dist
+        cp build/windows-x64/PokittoEmu.exe dist/
+        ldd build/windows-x64/PokittoEmu.exe | awk '{print $3}' | grep -i '^/mingw64' | sort -u | xargs -r -I{} cp {} dist/
+    - name: Archive production artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: pokittoemu-windows-x86_64
+        path: dist/
