@@ -15,6 +15,7 @@ jobs:
       with:
         submodules: 'true'
     - name: install-dependencies
+      run: brew install cmake sdl2 sdl2_net
     - name: Configure
       run: cmake --preset macos -DCMAKE_PREFIX_PATH="$(brew --prefix)"
     - name: Build
