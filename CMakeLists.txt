@@ -118,7 +118,10 @@ if(EMSCRIPTEN)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_SOURCE_DIR}/assets/file.bin"
             "${CMAKE_SOURCE_DIR}/web/assets/file.bin"
-        COMMENT "Copying WASM artifacts and demo asset to web/"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_SOURCE_DIR}/assets/icon.svg"
+            "${CMAKE_SOURCE_DIR}/web/assets/icon.svg"
+        COMMENT "Copying WASM artifacts and web assets"
     )
 
     if(POKITTO_WASM_SIMD)
@@ -167,6 +170,17 @@ else()
         src/frontend/screenshot.cpp
         src/frontend/sdl.cpp
     )
+
+    if(WIN32)
+        # Embed assets/icon.ico into the executable.
+        enable_language(RC)
+        configure_file(
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/PokittoEmu.rc.in
+            ${CMAKE_CURRENT_BINARY_DIR}/PokittoEmu.rc
+            @ONLY
+        )
+        list(APPEND NATIVE_SOURCES ${CMAKE_CURRENT_BINARY_DIR}/PokittoEmu.rc)
+    endif()
 
     if(POKITTO_ENABLE_MENU)
         list(APPEND NATIVE_SOURCES

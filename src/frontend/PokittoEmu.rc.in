@@ -1,0 +1,2 @@
+// Windows executable icon. Configured by CMake with the absolute icon path.
+IDI_ICON1 ICON "@CMAKE_SOURCE_DIR@/assets/icon.ico"

@@ -36,6 +36,7 @@ jobs:
         mkdir -p site/wasm site/assets
         cp build/wasm/PokittoEmu.js build/wasm/PokittoEmu.wasm site/wasm/
         cp assets/file.bin site/assets/file.bin
+        cp assets/icon.svg site/assets/icon.svg
     - name: Upload artifact
       uses: actions/upload-pages-artifact@v3
       with:
