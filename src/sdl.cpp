@@ -39,13 +39,39 @@ SDL::SDL( Uint32 flags )
     if( !m_window )
 	throw InitError(SDL_GetError());
 
+    // Prefer the GPU renderer, but keep a software fallback so the emulator
+    // still runs on machines without hardware acceleration.
     m_renderer = SDL_CreateRenderer(
 	m_window,
 	-1,
-	SDL_RENDERER_SOFTWARE// | SDL_RENDERER_PRESENTVSYNC
+	SDL_RENDERER_ACCELERATED
 	);
+    if( !m_renderer )
+	m_renderer = SDL_CreateRenderer(
+	    m_window,
+	    -1,
+	    SDL_RENDERER_SOFTWARE
+	    );
 
     if( !m_renderer )
+	throw InitError(SDL_GetError());
+
+    // Crisp nearest-neighbour scaling with aspect-ratio lock and integer
+    // scaling, so the 220x176 picture stays pixel-perfect at any window size.
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    SDL_RenderSetLogicalSize( m_renderer, 220, 176 );
+    SDL_RenderSetIntegerScale( m_renderer, SDL_TRUE );
+
+    // One streaming RGB565 texture holds both the 1x and Scale2x images; only
+    // the used region is uploaded and copied.
+    m_texture = SDL_CreateTexture(
+	m_renderer,
+	SDL_PIXELFORMAT_RGB565,
+	SDL_TEXTUREACCESS_STREAMING,
+	2*220,
+	2*176
+	);
+    if( !m_texture )
 	throw InitError(SDL_GetError());
 
     recording = false;
@@ -53,15 +79,16 @@ SDL::SDL( Uint32 flags )
     // Clear the window with a black background
     SDL_SetRenderDrawColor( m_renderer, 0, 0, 0, 255 );
     SDL_RenderClear( m_renderer );
-    screen = SDL_GetWindowSurface( m_window );
+    SDL_RenderPresent( m_renderer );
+
     vscreen = SDL_CreateRGBSurface(
 	0, // flags
 	220, // w
 	176, // h
 	16, // depth
-	0,
-	0,
-	0,
+	0xF800, // Rmask
+	0x07E0, // Gmask
+	0x001F, // Bmask
 	0
 	);
 
@@ -70,9 +97,9 @@ SDL::SDL( Uint32 flags )
 	2*220, // w
 	2*176, // h
 	16, // depth
-	0,
-	0,
-	0,
+	0xF800,
+	0x07E0,
+	0x001F,
 	0
 	);
 
@@ -81,10 +108,6 @@ SDL::SDL( Uint32 flags )
 
     SDL_LockSurface(vscreen);
     SCREEN::LCD = (u16 *) vscreen->pixels;
-
-    SDL_LockSurface(screen);
-    screenpixels = (u8 *) screen->pixels;
-    SDL_UnlockSurface( screen );
 
     SDL_JoystickEventState(SDL_ENABLE);
     u32 numJoysticks = SDL_NumJoysticks();
@@ -103,15 +126,22 @@ SDL::~SDL()
     if( recording )
 	toggleRecording();
 
+    if( m_texture )
+	SDL_DestroyTexture( m_texture );
+
     if( vscreen ){
 	SDL_UnlockSurface(vscreen);
 	SDL_FreeSurface(vscreen);
     }
 
+    if( vscreen2x )
+	SDL_FreeSurface(vscreen2x);
+
     IMG_Quit();
 
+    if( m_renderer )
+	SDL_DestroyRenderer( m_renderer );
     SDL_DestroyWindow( m_window );
-    SDL_DestroyRenderer( m_renderer );
     SDL_Quit();
 
 }
@@ -157,11 +187,12 @@ void SDL::draw(){
     SDL_UnlockSurface( vscreen );
     if(useScale2X){
         scale2x(vscreen, vscreen2x);
-        SDL_BlitScaled( vscreen2x, nullptr, screen, nullptr );
+        SDL_UpdateTexture( m_texture, nullptr, vscreen2x->pixels, vscreen2x->pitch );
     }else{
-        SDL_BlitScaled( vscreen, nullptr, screen, nullptr );
+        SDL_Rect region{0, 0, 220, 176};
+        SDL_UpdateTexture( m_texture, &region, vscreen->pixels, vscreen->pitch );
     }
-    SDL_LockSurface(vscreen);
+    SDL_LockSurface( vscreen );
 
     if( screenshot ){
 	screenshot--;
@@ -169,6 +200,7 @@ void SDL::draw(){
 	    savePNG();
     }
 
+    bool blink = false;
     {
 	std::lock_guard<std::mutex> gml(gifmut);
 	if( recording && delay > 4 ){
@@ -183,30 +215,45 @@ void SDL::draw(){
 	    }
 
 	    GifWriteFrame( &gif, (u8*) rgba, 220, 176, delay, 8 );
-
-	    for( u32 y=0; y<15; ++y ){
-		for( u32 x=0; x<15; ++x ){
-		    screenpixels[ (((y+3)*440+x+3)<<2)+2 ] = ~CPU::cpuTotalTicks;
-		}
-	    }
-
+	    blink = true;
 	    delay = 2;
 
 	}
 
         /*
 // audio debugging pixels
-        screenpixels[ ((3 * 440 + ((start*440)/(1<<13))) << 2) + 2 ] = 0xFF;
+        ((u16*)vscreen->pixels)[ 3 * 220 + ((start*440)/(1<<13)) ] = 0x001F;
 
-        screenpixels[ ((7 * 440 + ((end*440)/(1<<13))) << 2) + 2 ] = 0xFF;
+        ((u16*)vscreen->pixels)[ 7 * 220 + ((end*440)/(1<<13)) ] = 0x001F;
 
-        screenpixels[ ((11 * 440 + (CPU::cpuTotalTicks>>18)%440) << 2) + 2 ] = 0xFF;
+        ((u16*)vscreen->pixels)[ 11 * 220 + (CPU::cpuTotalTicks>>18)%220 ] = 0x001F;
         */
 
     }
 
-    SDL_UpdateWindowSurface(m_window);
-//    SDL_RenderPresent( m_renderer );
+    SDL_RenderClear( m_renderer );
+    if(useScale2X){
+        SDL_RenderCopy( m_renderer, m_texture, nullptr, nullptr );
+    }else{
+        SDL_Rect src{0, 0, 220, 176};
+        SDL_RenderCopy( m_renderer, m_texture, &src, nullptr );
+    }
+
+    if( blink ){
+        // Recording indicator drawn over the frame; never part of the GIF.
+        SDL_Rect marker{3, 3, 12, 12};
+        SDL_SetRenderDrawColor(
+            m_renderer,
+            0xFF,
+            u8(CPU::cpuTotalTicks),
+            u8(~CPU::cpuTotalTicks),
+            0xFF
+            );
+        SDL_RenderFillRect( m_renderer, &marker );
+        SDL_SetRenderDrawColor( m_renderer, 0, 0, 0, 255 );
+    }
+
+    SDL_RenderPresent( m_renderer );
 
 }
 
@@ -236,9 +283,8 @@ void SDL::checkEvents(){
 	std::lock_guard<std::mutex> lock(eventmut);
 
         if( e.type == SDL_WINDOWEVENT ){
-            if(e.window.event == SDL_WINDOWEVENT_RESIZED){
-                screen = SDL_GetWindowSurface( m_window );
-            }
+            // The renderer rescales automatically; there is no window surface
+            // to re-acquire anymore.
             continue;
         }
 
@@ -366,7 +412,7 @@ void SDL::checkEvents(){
                     }
                     SDL_SetWindowSize(m_window, 220*s, 176*s);
                 }
-                screen = SDL_GetWindowSurface( m_window );
+                SDL_RenderSetLogicalSize( m_renderer, useScale2X ? 440 : 220, useScale2X ? 352 : 176 );
                 SCREEN::dirty = true;
                 break;
             }

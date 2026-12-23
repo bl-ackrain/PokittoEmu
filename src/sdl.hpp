@@ -19,13 +19,12 @@ class SDL
 {
     SDL_Window * m_window = nullptr;
     SDL_Renderer * m_renderer = nullptr;
-    SDL_Surface *screen = nullptr;
+    SDL_Texture * m_texture = nullptr;
 
     std::unordered_map<int, SDL_Joystick*> joysticks;
     using EventHandler = std::function<void()>; // void (*)();
     std::vector< EventHandler > eventHandlers;
 
-    u8 *screenpixels = nullptr;
     u32 gifNum = 0;
     u32 delay = 2;
     bool recording = false;
