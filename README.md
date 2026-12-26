@@ -18,7 +18,8 @@ The development library can be found at the [PokittoLib](https://github.com/pixe
 | `build/` | CMake build directories (git-ignored except `.gitkeep`) |
 | `web/` | Zero-build ES module web frontend (HTML, CSS, JS + generated `wasm/` and `assets/`) |
 | `tests/` | Headless regression tests (native core test, Node/WASM test) |
-| `plan.md` | Modernization roadmap (WASM-first) |
+| `plan.md` | Modernization plan (WASM-first, phases 1–5 complete) |
+| `roadmap.md` | Roadmap: completed phases and planned debugging tools |
 
 ---
 
@@ -208,6 +209,7 @@ Then open <http://localhost:8080/>. Use **Load ROM** (or drag and drop a `.bin`/
 - **Display**: Canvas2D RGB565 rendering with nearest-neighbor scaling, **Scale: Integer**/Fit aspect-locked scaling, optional **Scale2x**, **Fullscreen**, and **Screenshot** PNG download.
 - **Saves**: dirty EEPROM and modified SD card images are auto-saved to IndexedDB (keyed by ROM hash + name) and restored when the same ROM is loaded again. The **Saves** panel provides manual EEPROM/SD image download/upload and deleting stored saves.
 - **Controls**: **Reset**, **Pause**/**Resume**.
+- **Debugging tools (planned, see [roadmap.md](roadmap.md))**: a Debug panel with a serial viewer, an editable EEPROM hex viewer, and an SD card browser.
 
 Browser support requires ES modules, `AudioWorklet`, `DecompressionStream('deflate-raw')` for compressed `.zip`/`.pop` archives (stored archives work without it), and IndexedDB for automatic saves.
 
@@ -315,12 +317,23 @@ The desktop frontend has an in-window menu bar (Dear ImGui), enabled by default:
 | **Emulation** | Pause/Resume, Reset, Speed (1x / 2x / 4x / unlimited) |
 | **Video** | Scale2x, Integer scaling, Fullscreen, Window size (1x–6x) |
 | **Audio** | Mute, Volume, Sample rate (8–48 kHz) |
-| **Debug** | Ignore bad writes, Statistics window |
+| **Debug** | Ignore bad writes, Statistics window (planned: Serial/EEPROM/SD/CPU viewers, see [Debugging Tools](#debugging-tools-planned)) |
 | **Help** | Keyboard shortcuts, About |
 
 Configure with `-DPOKITTO_ENABLE_MENU=OFF` to build without it.
 
 A status bar at the bottom of the window shows the emulation state (Running/Paused), the FPS counter and the loaded ROM or archive path.
+
+## Debugging Tools (planned)
+
+Tools to help debug games and homebrew are planned for **both frontends** (see [roadmap.md](roadmap.md), Phase 6). They are **not implemented yet**; this section records the intended behavior.
+
+- **Serial viewer** (native: Debug menu window; web: Debug panel tab): shows text printed by the game/homebrew over the emulated UART, with text/hex toggle, auto-scroll, clear, copy, and save-as-`.log`. Backed by a new core serial ring buffer (`emu_serial_*` API) instead of the current direct `std::cout` output, so it also works in the console-less Windows GUI build and in the browser.
+- **EEPROM viewer** (both frontends): hex grid over the 4 KiB EEPROM (16 bytes/row + ASCII) with jump/search and click-to-edit bytes. Edits go through a bounds-checked core helper (`emu_eeprom_write_byte`), mark the EEPROM dirty, and persist through the existing save paths (native Save EEPROM, web IndexedDB auto-save).
+- **SD browser** (both frontends): browse the emulated SD card image as a folder tree (name, size, date; UTF-8 long file names preserved) and download individual files. Listing uses a snapshot copy of the image on refresh so a running game is never disturbed.
+- **CPU & memory viewers (stretch)**: register/PC display and a region hex viewer (SRAM/flash) via new debug snapshot/peek core APIs; the existing native GDB stub remains the way to breakpoint from an external debugger.
+
+Until these land, the available debugging aids are the native **Debug → Statistics** window, verbose logging (`-V`), the GDB/PEX/profiler services, and the web `?debug` hook (`pokittoDebug.step/setButton/resume` for deterministic frame stepping).
 
 ## CLI Options
 
