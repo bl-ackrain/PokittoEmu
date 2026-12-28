@@ -134,7 +134,7 @@ cmake --build --preset macos
 
 #### Windows (MSYS2 UCRT64)
 
-Use the **MSYS2 UCRT64** shell (`C:\msys64\ucrt64.exe`). Note the SDL2 package names: the base library is uppercase `SDL2`, while the add-on is lowercase (`sdl2-net`). If the base `SDL2` package is not available in your mirror, install `mingw-w64-ucrt-x86_64-sdl2-compat` instead (it provides the SDL2 API).
+Use the **MSYS2 UCRT64** shell (for example `H:\tools\msys2\ucrt64.exe` or `C:\msys64\ucrt64.exe`, depending on where MSYS2 is installed). Note the SDL2 package names: the base library is uppercase `SDL2`, while the add-on is lowercase (`sdl2-net`). If the base `SDL2` package is not available in your mirror, install `mingw-w64-ucrt-x86_64-sdl2-compat` instead (it provides the SDL2 API).
 
 ```sh
 pacman -Syu
