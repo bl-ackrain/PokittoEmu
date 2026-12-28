@@ -14,7 +14,7 @@ The development library can be found at the [PokittoLib](https://github.com/pixe
 | `src/frontend/` | Native SDL2 desktop frontend, debugger/PEX/profiler services, archive loading |
 | `src/wasm/` | WebAssembly export layer |
 | `src/third_party/` | Vendored third-party code (FatFs, miniz) |
-| `assets/` | Demo ROMs (`file.bin`, `file_gb.bin`), icon, desktop entry |
+| `assets/` | Demo ROMs (`file.bin`, `file_gb.bin`), icon (`icon.png`, `icon.ico`), desktop entry |
 | `build/` | CMake build directories (git-ignored except `.gitkeep`) |
 | `web/` | Zero-build ES module web frontend (HTML, CSS, JS + generated `wasm/` and `assets/`) |
 | `tests/` | Headless regression tests (native core test, Node/WASM test) |

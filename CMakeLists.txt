@@ -120,8 +120,8 @@ if(EMSCRIPTEN)
             "${CMAKE_SOURCE_DIR}/assets/file.bin"
             "${CMAKE_SOURCE_DIR}/web/assets/file.bin"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/assets/icon.svg"
-            "${CMAKE_SOURCE_DIR}/web/assets/icon.svg"
+            "${CMAKE_SOURCE_DIR}/assets/icon.png"
+            "${CMAKE_SOURCE_DIR}/web/assets/icon.png"
         COMMENT "Copying WASM artifacts and web assets"
     )
 
