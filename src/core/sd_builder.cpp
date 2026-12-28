@@ -157,4 +157,8 @@ void abortImage() {
     std::vector<uint8_t>().swap(builderStorage);
 }
 
+bool isBuilding() {
+    return builderActive;
+}
+
 } // namespace SD

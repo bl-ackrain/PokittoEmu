@@ -16,6 +16,7 @@
 
 #include "core/audio.hpp"
 #include "core/mmu.hpp"
+#include "frontend/debug_windows.hpp"
 #include "core/screen.hpp"
 #include "core/sd.hpp"
 #include "core/state.hpp"
@@ -244,6 +245,15 @@ void SDL::drawMenu() {
             }
             if (ImGui::MenuItem("Show Statistics", nullptr, showStats))
                 showStats = !showStats;
+            ImGui::Separator();
+            if (ImGui::MenuItem("Serial Viewer"))
+                DebugWindows::toggleSerial();
+            if (ImGui::MenuItem("EEPROM Viewer"))
+                DebugWindows::toggleEeprom();
+            if (ImGui::MenuItem("SD Browser"))
+                DebugWindows::toggleSd();
+            if (ImGui::MenuItem("CPU & Memory"))
+                DebugWindows::toggleCpu();
             ImGui::EndMenu();
         }
 
@@ -329,6 +339,8 @@ void SDL::drawMenu() {
         }
         ImGui::End();
     }
+
+    DebugWindows::draw(*this);
 
     ImGui::Render();
 }

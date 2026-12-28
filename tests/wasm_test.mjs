@@ -118,6 +118,38 @@ for (const [name, url] of romPaths) {
     assert(emu.getSdImageSize() === sd.length, `${name}: SD image size`);
     assert(!emu.isSdDirty(), `${name}: fresh SD image should not be dirty`);
     assert(emu.getSdImageBytes()[0] === 0x55, `${name}: SD image content`);
+
+    // Debug API wiring.
+    emu.serialClear();
+    assert(emu.serialAvailable() === 0, `${name}: serial ring should start empty`);
+    assert(emu.serialRead(16).length === 0, `${name}: serialRead on empty ring`);
+    assert(emu.serialDropped() === 0, `${name}: serialDropped on empty ring`);
+    assert(emu.eepromWriteByte(7, 0x5A), `${name}: eepromWriteByte failed`);
+    assert(emu.getEepromBytes()[7] === 0x5A, `${name}: eepromWriteByte content`);
+    assert(!emu.eepromWriteByte(emu.getEepromSize(), 0),
+      `${name}: out-of-range eepromWriteByte accepted`);
+    emu.stepFrame(1000 / 60);
+    const dbg = emu.debugSnapshot();
+    assert(dbg.ticks > 0n, `${name}: debug snapshot ticks`);
+    assert(dbg.reg.length === 13, `${name}: debug snapshot registers`);
+    assert(emu.debugReadRegion(0, 0, 16).length === 16, `${name}: debug flash peek`);
+    assert(emu.debugReadRegion(9, 0, 16).length === 0, `${name}: invalid debug region`);
+
+    // SD browser API against a freshly built image.
+    const text = new TextEncoder().encode('debug sd content');
+    assert(emu.beginSdImage(1024 * 1024), `${name}: beginSdImage failed`);
+    assert(emu.addSdDirectory('data'), `${name}: addSdDirectory failed`);
+    assert(emu.addSdFile('data/caf\u00E9.txt', text), `${name}: addSdFile UTF-8 failed`);
+    assert(emu.finishSdImage(), `${name}: finishSdImage failed`);
+    const root = emu.sdList('', 64);
+    assert(root.some((e) => e.name === 'data' && e.isDir), `${name}: sdList(root)`);
+    const data = emu.sdList('data', 64);
+    assert(data.some((e) => e.name === 'data/caf\u00E9.txt'.slice(5)),
+      `${name}: sdList(data) UTF-8 name`);
+    const readBack = emu.sdReadFile('data/caf\u00E9.txt', 64);
+    assert(readBack && new TextDecoder().decode(readBack) === 'debug sd content',
+      `${name}: sdReadFile content`);
+    assert(emu.sdList('../evil', 64).length === 0, `${name}: sdList path traversal`);
   } finally {
     emu.dispose();
   }

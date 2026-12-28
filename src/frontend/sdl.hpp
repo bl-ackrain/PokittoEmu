@@ -32,9 +32,16 @@ class SDL
     std::mutex eventmut;
     std::mutex gifmut;
 
+public:
     // Queue an action to run on the emulation thread.
     void post(EventHandler handler);
 
+#ifdef POKITTO_ENABLE_MENU
+    void pushSdImageDialog(bool save);
+    void pushEepromDialog(bool save);
+#endif
+
+private:
 #ifdef POKITTO_ENABLE_MENU
     bool integerScale = true;
     bool fullscreen = false;
@@ -53,8 +60,6 @@ class SDL
     void updateFps();
     void openRom(const std::string &path);
     void pushRomDialog();
-    void pushSdImageDialog(bool save);
-    void pushEepromDialog(bool save);
 #endif
 
 public:

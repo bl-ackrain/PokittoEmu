@@ -5,82 +5,64 @@ Phases 1–5 there are complete (CMake build, core C API, zero-build web
 frontend, native `SDL_Texture` frontend, headless regression tests). This
 file tracks what comes next.
 
-## Phase 6 (planned): Debugging tools
+## Phase 6 (complete): Debugging tools
 
-Add debugging tools to **both frontends** (native ImGui and web), with an
-**editable EEPROM viewer** and an **SD card browser**. All tools are driven
-through the shared core C API (`src/core/emulator.hpp`) so behavior matches
-across platforms.
+Debugging tools are available in **both frontends** (native ImGui and web),
+with an **editable EEPROM viewer** and an **SD card browser**. All tools are
+driven through the shared core C API (`src/core/emulator.hpp`) so behavior
+matches across platforms.
 
-Current state:
-- Serial output from the emulated UART (`src/core/usart.cpp`) goes straight
-  to `std::cout` — invisible in the Windows GUI build and only fragmented
-  `console.log` lines in the browser. There is no serial API yet.
-- EEPROM (`MMU::eeprom`, 4 KiB) is already exposed via
-  `emu_get_eeprom_ptr/size/dirty`, and the web wrapper has
-  `getEepromBytes()`/`writeEeprom()`. Native has Load/Save EEPROM only;
-  web has Download/Upload only. No viewer in either frontend.
-- The native **Debug** menu currently offers *Ignore Bad Writes* and a
-  *Statistics* window (FPS, state, speed, audio rate, SD size, EEPROM dirty).
-- The web `?debug` hook (`pokittoDebug.step/setButton/resume`) exists for
-  deterministic stepping, but its `emulator` reference goes stale after a
-  machine swap — to be fixed with a getter as part of this phase.
+Implemented core additions (`src/core/debug.cpp`, `usart.cpp`):
+- **Serial ring buffer** (`64 KiB`, drop-oldest + dropped counter) fed by
+  `writeUSART0()` whenever the emulated firmware configures 8N1 (`LCR == 3`).
+  `std::cout` mirroring now happens only in verbose mode (`-V`), so GUI builds
+  no longer lose serial output. API: `emu_serial_available()`,
+  `emu_serial_read()`, `emu_serial_clear()`, `emu_serial_dropped()`.
+- **`emu_eeprom_write_byte(offset, value)`** — bounds-checked, sets the dirty
+  flag; both editors use it instead of writing memory directly.
+- **SD listing/reading**: `emu_sd_list()` and `emu_sd_read_file()` copy the
+  SD image, mount the copy with `mountYAPFS()`, walk it with FatFs
+  (`f_opendir`/`f_readdir`/`f_read`), then unmount. Refuses to run while an SD
+  image build owns FatFs. UTF-8 long file names are preserved.
+- **CPU & memory**: `emu_debug_snapshot()` (PC, r0–r12, SP, LR, CPSR, ticks)
+  and `emu_debug_read_region()` (flash/SRAM/SRAM1/USB SRAM raw peek, no MMU
+  register/hole side effects).
 
 ### Tools
 
-| Tool | Native (ImGui, Debug menu) | Web (Debug panel) |
-| ---- | -------------------------- | ----------------- |
-| Serial viewer | Window: auto-scroll text, hex toggle, wrap, clear/copy/save `.log`, byte + dropped counts | Tab: same, polled per frame while open, capped DOM (~64 KiB), copy/download `.log` |
-| EEPROM viewer | Hex grid (16 bytes/row + ASCII), click-to-edit byte, jump/search, dirty highlight; persists via existing Save EEPROM | Same grid; edits commit through the existing IndexedDB save path, dirty badge |
-| SD browser | Folder tree/table with sizes/dates, per-file download | Same; folder navigation + file download |
-| CPU & memory (stretch) | Register/PC view, region hex viewer (SRAM/flash) | Same in the CPU tab |
-
-### Core API additions
-
-- **Serial ring buffer** in `usart.cpp` (64 KiB, drop-oldest + dropped
-  counter): `emu_serial_available()`, `emu_serial_read(dst, len)`,
-  `emu_serial_clear()`, `emu_serial_dropped()`. `writeUSART0()` always
-  appends; `std::cout` mirroring only in verbose mode. Exported to WASM.
-- **`emu_eeprom_write_byte(offset, value)`** — bounds-checked, sets the
-  dirty flag; both editors use it instead of poking memory directly.
-- **SD listing/reading**: `emu_sd_list(path, …)` and
-  `emu_sd_read_file(path, …)` — copy the SD image, `mountYAPFS()` the copy,
-  walk it with FatFs (`f_opendir`/`f_readdir`/`f_read`), then unmount.
-  Refuses to run while an SD image build is in progress. Listing a snapshot
-  copy (on refresh, not continuously) means browsing can never disturb a
-  running game; UTF-8 long file names are preserved.
-- **CPU/memory (stretch)**: `emu_debug_snapshot()` (PC, r0–r12, SP/LR,
-  tick count) and region-based `emu_debug_read_region()` peeks, which avoid
-  MMU hole-read logging.
+| Tool | Native (`Debug` menu → ImGui window) | Web (`Debug` button → tabbed panel) |
+| ---- | ------------------------------------ | ----------------------------------- |
+| Serial viewer | Auto-scroll text/hex, wrap, clear, copy, save `.log`, byte + dropped counts | Same, polled each frame while open, capped DOM (64 KiB), copy/download `.log` |
+| EEPROM viewer | 4096-byte hex grid (16 B/row + ASCII), click-to-edit byte, jump/search, dirty highlight; Load/Save EEPROM | Same grid; edits commit through the existing IndexedDB save path, Load/Save EEPROM |
+| SD browser | Folder tree with sizes/dates, per-file export, Save SD Image | Same; folder navigation + file download |
+| CPU & memory | Register/PC/CPSR/tick view + region hex dump | Same in the CPU tab |
 
 ### UI placement & threading
 
-- Native: new `src/frontend/debug_windows.cpp/.hpp`, toggled from the
-  existing **Debug** menu. The UI thread never reads core state directly —
-  the emulation thread posts snapshots via `SDL::post()` (~10 Hz while a
-  window is open, or on demand).
-- Web: new `web/debug.js` plus a tabbed Debug panel (Serial | EEPROM | SD |
-  CPU) next to the existing Saves panel. Heap views are re-fetched after
-  machine swaps / memory growth, never cached across them.
-
-### Sequencing
-
-1. Core serial ring + `emu_eeprom_write_byte` + WASM exports + tests.
-2. Native Serial + EEPROM viewers.
-3. Web Serial + EEPROM tabs (+ `pokittoDebug` stale-reference fix).
-4. Core SD list/read API + tests (incl. UTF-8 names).
-5. SD browsers in both frontends.
-6. CPU/memory viewers (stretch).
+- Native: `src/frontend/debug_windows.cpp/.hpp`, toggled from the existing
+  **Debug** menu. `DebugWindows::poll()` runs on the emulation thread (~10 Hz
+  while any window is open) and writes snapshots into a mutex-protected
+  state; `draw()` runs on the UI thread. All core state changes (serial clear,
+  EEPROM byte writes) are queued via `SDL::post()`.
+- Web: `web/debug.js` + `#debug-panel` in `index.html`, toggled by the
+  **Debug** header button. Views re-fetch WASM heap pointers after machine
+  swaps, and `window.pokittoDebug` now exposes a live `emulator` getter plus
+  `serial()` / `eeprom()` / `sdList()` helpers.
 
 ### Verification
 
-- Framebuffer regression hashes must stay unchanged
-  (`file.bin 0x4d5d278d`, `file_gb.bin 0x5bd8cf24`) — the serial tap must
-  not affect timing or output.
-- Extend `tests/core_test.cpp` and `tests/wasm_test.mjs`: serial
-  write/read/clear/drop behavior, EEPROM write + dirty flag, SD listing
-  and file readback from a built image.
-- Browser smoke test: open each tab, confirm serial text appears for a
-  printing ROM, edit an EEPROM byte and see it persist after reload, and
-  browse/download a file from a loaded SD image (e.g.
-  `music/e1m1_8k.raw` from the Doomitto test archive).
+- Framebuffer regression hashes are unchanged
+  (`file.bin 0x4d5d278d`, `file_gb.bin 0x5bd8cf24`) — the serial tap does not
+  affect timing or output.
+- `tests/core_test.cpp` and `tests/wasm_test.mjs` cover serial write/read/
+  clear, EEPROM byte edit + dirty flag, CPU snapshot, region peek, SD listing
+  (including UTF-8 names) and file readback.
+- `tests/debug_panel_test.mjs` drives headless Edge through all four web tabs
+  (with `tests/fixtures/debug_sd.zip` as the SD browser fixture).
+
+## Next ideas
+
+- Breakpoint/watchpoint support via the native GDB stub exposed in the UI.
+- Live SD card modification from the browser (file upload into the current
+  image), plus EEPROM diff/history.
+- Wire `ctest` and the headless browser tests into CI.

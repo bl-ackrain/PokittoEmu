@@ -47,6 +47,7 @@ add_library(pokitto_core STATIC
     src/core/adc.cpp
     src/core/audio.cpp
     src/core/cpu.cpp
+    src/core/debug.cpp
     src/core/emulator.cpp
     src/core/gpio.cpp
     src/core/iap.cpp
@@ -102,7 +103,7 @@ if(EMSCRIPTEN)
         -sEXPORT_ES6=1
         -sENVIRONMENT=web
         -sALLOW_MEMORY_GROWTH=1
-        "-sEXPORTED_FUNCTIONS=['_emu_alloc','_emu_free','_emu_init','_emu_reset','_emu_step_frame','_emu_set_paused','_emu_is_paused','_emu_load_rom','_emu_is_rom_loaded','_emu_set_button','_emu_set_axis','_emu_framebuffer_ptr','_emu_framebuffer_width','_emu_framebuffer_height','_emu_is_frame_dirty','_emu_clear_frame_dirty','_emu_framebuffer_to_rgba','_emu_audio_init','_emu_audio_read','_emu_audio_reset','_emu_audio_sample_rate','_emu_get_eeprom_ptr','_emu_get_eeprom_size','_emu_is_eeprom_dirty','_emu_clear_eeprom_dirty','_emu_load_sd_image','_emu_get_sd_image_ptr','_emu_get_sd_image_size','_emu_is_sd_dirty','_emu_clear_sd_dirty','_emu_sd_begin_image','_emu_sd_add_directory','_emu_sd_add_file','_emu_sd_finish_image','_emu_sd_abort_image']"
+        "-sEXPORTED_FUNCTIONS=['_emu_alloc','_emu_free','_emu_init','_emu_reset','_emu_step_frame','_emu_set_paused','_emu_is_paused','_emu_load_rom','_emu_is_rom_loaded','_emu_set_button','_emu_set_axis','_emu_framebuffer_ptr','_emu_framebuffer_width','_emu_framebuffer_height','_emu_is_frame_dirty','_emu_clear_frame_dirty','_emu_framebuffer_to_rgba','_emu_audio_init','_emu_audio_read','_emu_audio_reset','_emu_audio_sample_rate','_emu_get_eeprom_ptr','_emu_get_eeprom_size','_emu_is_eeprom_dirty','_emu_clear_eeprom_dirty','_emu_load_sd_image','_emu_get_sd_image_ptr','_emu_get_sd_image_size','_emu_is_sd_dirty','_emu_clear_sd_dirty','_emu_sd_begin_image','_emu_sd_add_directory','_emu_sd_add_file','_emu_sd_finish_image','_emu_sd_abort_image','_emu_serial_available','_emu_serial_read','_emu_serial_clear','_emu_serial_dropped','_emu_eeprom_write_byte','_emu_sd_list','_emu_sd_read_file','_emu_debug_snapshot','_emu_debug_read_region']"
         "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','HEAPU8','HEAPU16','HEAPU32','HEAP32']"
     )
 
@@ -184,6 +185,7 @@ else()
 
     if(POKITTO_ENABLE_MENU)
         list(APPEND NATIVE_SOURCES
+            src/frontend/debug_windows.cpp
             src/frontend/menu.cpp
             src/third_party/imgui/imgui.cpp
             src/third_party/imgui/imgui_draw.cpp

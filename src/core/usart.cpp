@@ -1,10 +1,57 @@
 #include "core/types.hpp"
 #include "core/usart.hpp"
 #include "core/cpu.hpp"
+#include <algorithm>
+#include <cstring>
 #include <iostream>
 #include <vector>
 
+extern u32 verbose;
+
 namespace USART {
+
+    // Debug tape of everything the emulated firmware prints over USART0.
+    // Fixed-size ring so a chatty game cannot grow memory without bound.
+    constexpr u32 kSerialCapacity = 64 * 1024;
+    u8 serialRing[kSerialCapacity];
+    u32 serialHead = 0;
+    u32 serialCount = 0;
+    u32 serialDroppedCount = 0;
+
+    void serialPush(u8 byte) {
+        if (serialCount == kSerialCapacity) {
+            serialHead = (serialHead + 1) % kSerialCapacity;
+            --serialCount;
+            ++serialDroppedCount;
+        }
+        serialRing[(serialHead + serialCount) % kSerialCapacity] = byte;
+        ++serialCount;
+    }
+
+    u32 serialRead(u8* out, u32 capacity) {
+        if (!out || capacity == 0)
+            return 0;
+        const u32 count = std::min(serialCount, capacity);
+        for (u32 i = 0; i < count; ++i)
+            out[i] = serialRing[(serialHead + i) % kSerialCapacity];
+        serialHead = (serialHead + count) % kSerialCapacity;
+        serialCount -= count;
+        return count;
+    }
+
+    void serialClear() {
+        serialHead = 0;
+        serialCount = 0;
+        serialDroppedCount = 0;
+    }
+
+    uint32_t serialAvailable(void) {
+        return serialCount;
+    }
+
+    uint32_t serialDropped(void) {
+        return serialDroppedCount;
+    }
 
     struct USART0t {
 
@@ -54,8 +101,13 @@ namespace USART {
     }
     u32 writeUSART0( u32 v, u32 ov, u32 addr ){
 	if( USART0.LCR == 3 ){
-	    if( char(v) == 10 ) std::cout << std::endl;
-	    else std::cout << char(v);
+	    serialPush( u8(v) );
+	    // Mirror to stdout only in verbose mode: GUI builds have no console,
+	    // and the debug viewers read from the ring instead.
+	    if( verbose ){
+		if( char(v) == 10 ) std::cout << std::endl;
+		else std::cout << char(v);
+	    }
 	}
 	return v;
     }

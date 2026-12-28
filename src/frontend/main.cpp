@@ -32,6 +32,9 @@
 #include "frontend/app.hpp"
 #include "frontend/screenshot.hpp"
 #include "frontend/sdl.hpp"
+#ifdef POKITTO_ENABLE_MENU
+#include "frontend/debug_windows.hpp"
+#endif
 
 volatile bool hasQuit = false;
 std::string eepromPath;
@@ -262,6 +265,18 @@ void loop( void *_sdl ){
     SDL &sdl = *(SDL *)_sdl;
 
     sdl.emitEvents();
+
+#ifdef POKITTO_ENABLE_MENU
+    {
+        // Refresh debug snapshots on the emulation thread (~10 Hz).
+        static auto lastDebugPoll = std::chrono::steady_clock::now();
+        const auto now = std::chrono::steady_clock::now();
+        if (now - lastDebugPoll >= std::chrono::milliseconds(100)) {
+            lastDebugPoll = now;
+            DebugWindows::poll();
+        }
+    }
+#endif
 
     GDB::update();
     VERIFY::update();

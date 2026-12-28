@@ -27,4 +27,6 @@ namespace SD {
     bool addFile( const char* path, const u8* data, u32 size );
     bool finishImage();
     void abortImage();
+    // True while a transactional SD image build owns FatFs.
+    bool isBuilding();
 }

@@ -19,7 +19,7 @@ The development library can be found at the [PokittoLib](https://github.com/pixe
 | `web/` | Zero-build ES module web frontend (HTML, CSS, JS + generated `wasm/` and `assets/`) |
 | `tests/` | Headless regression tests (native core test, Node/WASM test) |
 | `plan.md` | Modernization plan (WASM-first, phases 1–5 complete) |
-| `roadmap.md` | Roadmap: completed phases and planned debugging tools |
+| `roadmap.md` | Roadmap: completed phases and debugging tools |
 
 ---
 
@@ -209,7 +209,7 @@ Then open <http://localhost:8080/>. Use **Load ROM** (or drag and drop a `.bin`/
 - **Display**: Canvas2D RGB565 rendering with nearest-neighbor scaling, **Scale: Integer**/Fit aspect-locked scaling, optional **Scale2x**, **Fullscreen**, and **Screenshot** PNG download.
 - **Saves**: dirty EEPROM and modified SD card images are auto-saved to IndexedDB (keyed by ROM hash + name) and restored when the same ROM is loaded again. The **Saves** panel provides manual EEPROM/SD image download/upload and deleting stored saves.
 - **Controls**: **Reset**, **Pause**/**Resume**.
-- **Debugging tools (planned, see [roadmap.md](roadmap.md))**: a Debug panel with a serial viewer, an editable EEPROM hex viewer, and an SD card browser.
+- **Debugging tools**: the **Debug** button opens a tabbed panel with a serial viewer, an editable EEPROM hex viewer, an SD card browser, and a CPU/memory inspector (see [Debugging Tools](#debugging-tools)).
 
 Browser support requires ES modules, `AudioWorklet`, `DecompressionStream('deflate-raw')` for compressed `.zip`/`.pop` archives (stored archives work without it), and IndexedDB for automatic saves.
 
@@ -232,6 +232,13 @@ After building the `wasm` preset, the same framebuffer hashes and core API check
 ```sh
 node tests/wasm_test.mjs
 ```
+
+### Debug panel browser test
+
+With the `wasm` preset built, `node tests/debug_panel_test.mjs` drives headless
+Microsoft Edge through all four web debug tabs (serial, EEPROM editing, SD
+folder navigation using `tests/fixtures/debug_sd.zip`, and CPU/memory).
+Set `POKITTO_EDGE` to use a different browser executable.
 
 ### Web frontend smoke tests
 
@@ -317,23 +324,23 @@ The desktop frontend has an in-window menu bar (Dear ImGui), enabled by default:
 | **Emulation** | Pause/Resume, Reset, Speed (1x / 2x / 4x / unlimited) |
 | **Video** | Scale2x, Integer scaling, Fullscreen, Window size (1x–6x) |
 | **Audio** | Mute, Volume, Sample rate (8–48 kHz) |
-| **Debug** | Ignore bad writes, Statistics window (planned: Serial/EEPROM/SD/CPU viewers, see [Debugging Tools](#debugging-tools-planned)) |
+| **Debug** | Ignore bad writes, Statistics, Serial Viewer, EEPROM Viewer, SD Browser, CPU & Memory |
 | **Help** | Keyboard shortcuts, About |
 
 Configure with `-DPOKITTO_ENABLE_MENU=OFF` to build without it.
 
 A status bar at the bottom of the window shows the emulation state (Running/Paused), the FPS counter and the loaded ROM or archive path.
 
-## Debugging Tools (planned)
+## Debugging Tools
 
-Tools to help debug games and homebrew are planned for **both frontends** (see [roadmap.md](roadmap.md), Phase 6). They are **not implemented yet**; this section records the intended behavior.
+Both frontends share the core debug API (`src/core/debug.cpp`, `emu_serial_*`,
+`emu_eeprom_write_byte`, `emu_sd_list`/`emu_sd_read_file`, `emu_debug_snapshot`,
+`emu_debug_read_region`). See [roadmap.md](roadmap.md) for details.
 
-- **Serial viewer** (native: Debug menu window; web: Debug panel tab): shows text printed by the game/homebrew over the emulated UART, with text/hex toggle, auto-scroll, clear, copy, and save-as-`.log`. Backed by a new core serial ring buffer (`emu_serial_*` API) instead of the current direct `std::cout` output, so it also works in the console-less Windows GUI build and in the browser.
-- **EEPROM viewer** (both frontends): hex grid over the 4 KiB EEPROM (16 bytes/row + ASCII) with jump/search and click-to-edit bytes. Edits go through a bounds-checked core helper (`emu_eeprom_write_byte`), mark the EEPROM dirty, and persist through the existing save paths (native Save EEPROM, web IndexedDB auto-save).
-- **SD browser** (both frontends): browse the emulated SD card image as a folder tree (name, size, date; UTF-8 long file names preserved) and download individual files. Listing uses a snapshot copy of the image on refresh so a running game is never disturbed.
-- **CPU & memory viewers (stretch)**: register/PC display and a region hex viewer (SRAM/flash) via new debug snapshot/peek core APIs; the existing native GDB stub remains the way to breakpoint from an external debugger.
-
-Until these land, the available debugging aids are the native **Debug → Statistics** window, verbose logging (`-V`), the GDB/PEX/profiler services, and the web `?debug` hook (`pokittoDebug.step/setButton/resume` for deterministic frame stepping).
+- **Serial viewer** (native: **Debug → Serial Viewer**; web: **Debug → Serial**): displays bytes written to the emulated USART0 (when firmware sets 8N1 / `LCR == 3`) via a 64 KiB ring buffer, with text/hex view, auto-scroll, wrap, clear, copy, and `.log` download. Previously serial output went straight to `std::cout`, which was invisible in the Windows GUI build and the browser; with `-V` it is still mirrored to stdout.
+- **EEPROM viewer** (native: **Debug → EEPROM Viewer**; web: **Debug → EEPROM**): 4 KiB hex grid (16 bytes/row + ASCII) with jump, byte search, and click-to-edit bytes. Edits go through `emu_eeprom_write_byte`, mark the EEPROM dirty, and persist through the existing native **Save EEPROM** / web IndexedDB auto-save paths.
+- **SD browser** (native: **Debug → SD Browser**; web: **Debug → SD Card**): navigate folders of the emulated SD image with sizes and timestamps (UTF-8 long names preserved) and export individual files. Listing mounts a snapshot copy of the image on refresh so a running game is never disturbed.
+- **CPU & memory** (native: **Debug → CPU & Memory**; web: **Debug → CPU**): PC, r0–r12, SP, LR, CPSR, tick count, and a raw hex dump of flash/SRAM/SRAM1/USB SRAM. For breakpoints and step control from an external debugger, the native GDB stub remains available (`-g`/`-G`), alongside the web `?debug` hook (`pokittoDebug.step/setButton/resume`).
 
 ## CLI Options
 

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "core/emulator.hpp"
+#include "core/mmu.hpp"
 #include "core/sd.hpp"
 #include "frontend/zip2fat.hpp"
 #include "third_party/FatFs/ff.h"
@@ -151,6 +152,44 @@ int main(int argc, char **argv) {
     if (emu_get_eeprom_size() == 0)
         return fail("no EEPROM after reset");
 
+    // Debug API: serial ring, EEPROM byte edits, CPU snapshot and memory peek.
+    {
+        emu_serial_clear();
+        MMU::write8(0x4000800C, 3); // USART0 LCR = 8N1
+        const char *msg = "Hello serial!\n";
+        for (const char *p = msg; *p; ++p)
+            MMU::write8(0x40008000, u8(*p)); // USART0 THR
+        if (emu_serial_available() != std::strlen(msg))
+            return fail("serial ring did not capture USART0 output");
+        char readback[64] = {};
+        const uint32_t n = emu_serial_read(reinterpret_cast<uint8_t *>(readback),
+                                           sizeof(readback) - 1);
+        if (n != std::strlen(msg) || std::strcmp(readback, msg) != 0)
+            return fail("serial readback mismatch");
+        if (emu_serial_available() != 0 || emu_serial_dropped() != 0)
+            return fail("serial ring state after drain");
+        emu_serial_clear();
+
+        emu_clear_eeprom_dirty();
+        if (!emu_eeprom_write_byte(42, 0xA5))
+            return fail("emu_eeprom_write_byte(42) failed");
+        if (emu_get_eeprom_ptr()[42] != 0xA5 || !emu_is_eeprom_dirty())
+            return fail("EEPROM byte write / dirty flag");
+        if (emu_eeprom_write_byte(emu_get_eeprom_size(), 0x00))
+            return fail("out-of-range EEPROM write was accepted");
+
+        emu_step_frame(1000.0 / 60.0);
+        EmuDebugState dbg{};
+        emu_debug_snapshot(&dbg);
+        if (dbg.ticks == 0)
+            return fail("CPU debug snapshot has no ticks");
+        uint8_t mem[16] = {};
+        if (emu_debug_read_region(0, 0, mem, sizeof(mem)) != sizeof(mem))
+            return fail("flash debug peek failed");
+        if (emu_debug_read_region(9, 0, mem, sizeof(mem)) != 0)
+            return fail("invalid debug memory region was accepted");
+    }
+
     // SD image builder round-trip: build a FAT image through the same path the
     // browser uses, then mount it without reformatting and read it back.
     {
@@ -170,6 +209,42 @@ int main(int argc, char **argv) {
             return fail("SD::addFile(root.bin) failed");
         if (!SD::finishImage())
             return fail("SD::finishImage failed");
+
+        // Debug SD listing/reading API on the installed image.
+        {
+            EmuSdEntry root[64];
+            const uint32_t count = emu_sd_list("", root, 64);
+            bool foundData = false, foundRootBin = false;
+            for (uint32_t i = 0; i < count; ++i) {
+                if (std::strcmp(root[i].name, "data") == 0 && root[i].is_dir)
+                    foundData = true;
+                if (std::strcmp(root[i].name, "root.bin") == 0 &&
+                    root[i].size == rom.size())
+                    foundRootBin = true;
+            }
+            if (!foundData || !foundRootBin)
+                return fail("emu_sd_list(root) missed expected entries");
+
+            EmuSdEntry sub[64];
+            const uint32_t subCount = emu_sd_list("data", sub, 64);
+            bool foundUtf8 = false;
+            for (uint32_t i = 0; i < subCount; ++i)
+                if (utf8Name.substr(5) == sub[i].name)
+                    foundUtf8 = true;
+            if (!foundUtf8)
+                return fail("emu_sd_list(data) missed the UTF-8 name");
+
+            char buffer[64] = {};
+            if (emu_sd_read_file("data/hello.txt",
+                                 reinterpret_cast<uint8_t *>(buffer),
+                                 sizeof(buffer) - 1) != text.size() ||
+                std::strcmp(buffer, text.c_str()) != 0)
+                return fail("emu_sd_read_file(hello.txt) mismatch");
+            if (emu_sd_read_file("../evil.bin",
+                                 reinterpret_cast<uint8_t *>(buffer),
+                                 sizeof(buffer)) != 0)
+                return fail("emu_sd_read_file accepted path traversal");
+        }
 
         std::vector<uint8_t> imageCopy(SD::image.get(), SD::image.get() + SD::length);
         if (!mountYAPFS(imageCopy))

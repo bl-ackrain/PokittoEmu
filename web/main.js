@@ -6,6 +6,7 @@ import { Renderer } from './renderer.js';
 import { AudioEngine } from './audio.js';
 import { InputManager } from './input.js';
 import { SaveStore, hashBytes, makeRomId } from './storage.js';
+import { DebugPanel } from './debug.js';
 import {
   readZip,
   looksLikeZip,
@@ -29,6 +30,7 @@ const dom = {
   screenshotBtn: $('#screenshot-btn'),
   fullscreenBtn: $('#fullscreen-btn'),
   savesBtn: $('#saves-btn'),
+  debugBtn: $('#debug-btn'),
   romName: $('#rom-name'),
   screenContainer: $('#screen-container'),
   canvas: $('#screen'),
@@ -60,6 +62,7 @@ let renderer = null;
 let audio = null;
 let input = null;
 let store = null;
+let debugPanel = null;
 
 let currentRom = null;
 let loading = false;
@@ -195,6 +198,7 @@ function updateControlsEnabled() {
   dom.pauseBtn.disabled = !loaded || loading;
   dom.screenshotBtn.disabled = !loaded || loading;
   dom.savesBtn.disabled = !loaded || loading;
+  dom.debugBtn.disabled = !emulator || loading;
   dom.downloadEepromBtn.disabled = !loaded;
   dom.uploadEepromBtn.disabled = !loaded || loading;
   dom.downloadSdBtn.disabled = !loaded || !emulator || emulator.getSdImageSize() === 0;
@@ -442,6 +446,9 @@ async function replaceMachine() {
       // Older cached input.js without the reset helper.
       input.releaseAll();
     }
+  }
+  if (debugPanel) {
+    debugPanel.onMachineSwap();
   }
 }
 
@@ -746,6 +753,11 @@ async function importSdFromFolder(fileList) {
 // --- UI wiring --------------------------------------------------------------
 
 function wireUi() {
+  dom.debugBtn.addEventListener('click', () => {
+    debugPanel?.toggle();
+    dom.debugBtn.blur();
+  });
+
   dom.loadBtn.addEventListener('click', () => {
     dom.fileInput.click();
     dom.loadBtn.blur();
@@ -1080,6 +1092,9 @@ function frame(now) {
   if (renderer && !loading) {
     renderer.renderIfDirty();
   }
+  if (debugPanel) {
+    debugPanel.tick(now);
+  }
 
   if (now - lastDirtyUiTime > 200) {
     lastDirtyUiTime = now;
@@ -1107,6 +1122,13 @@ async function main() {
     reportLoadError(err);
     return;
   }
+
+  debugPanel = new DebugPanel({
+    getEmulator: () => emulator,
+    onEepromEdited: () => {
+      flushSaves().catch(() => {});
+    },
+  });
 
   store = new SaveStore();
   renderer = new Renderer(dom.canvas, emulator, {
@@ -1136,7 +1158,19 @@ async function main() {
   const params = new URLSearchParams(location.search);
   if (params.has('debug')) {
     window.pokittoDebug = {
-      emulator,
+      // Always point at the live instance, even after replaceMachine().
+      get emulator() {
+        return emulator;
+      },
+      serial() {
+        return emulator ? emulator.serialRead(65536) : new Uint8Array(0);
+      },
+      eeprom() {
+        return emulator ? emulator.getEepromBytes() : new Uint8Array(0);
+      },
+      sdList(path = '') {
+        return emulator ? emulator.sdList(path, 256) : [];
+      },
       step(frames = 1, dt = 1000 / 60) {
         manualStepping = true;
         for (let i = 0; i < frames; ++i) {

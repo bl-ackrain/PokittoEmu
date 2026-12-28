@@ -325,6 +325,120 @@ export class Emulator {
     return ok;
   }
 
+  // --- Debugging ------------------------------------------------------------
+
+  serialAvailable() {
+    return this.module._emu_serial_available();
+  }
+
+  serialDropped() {
+    return this.module._emu_serial_dropped();
+  }
+
+  serialClear() {
+    this.module._emu_serial_clear();
+  }
+
+  // Drain up to `maxBytes` from the serial ring. Returns a copy of the bytes.
+  serialRead(maxBytes = 65536) {
+    const available = this.serialAvailable();
+    const count = Math.min(available, maxBytes);
+    if (count === 0) {
+      return new Uint8Array(0);
+    }
+    const ptr = this.alloc(count);
+    try {
+      const read = this.module._emu_serial_read(ptr, count);
+      return this.heapU8.slice(ptr, ptr + read);
+    } finally {
+      this.free(ptr);
+    }
+  }
+
+  eepromWriteByte(offset, value) {
+    return !!this.module._emu_eeprom_write_byte(offset >>> 0, value & 0xff);
+  }
+
+  // List one directory of the emulated SD card. Returns an array of
+  // { name, size, date, time, isDir }.
+  sdList(path = '', maxEntries = 256) {
+    const entrySize = 268; // sizeof(EmuSdEntry)
+    const ptr = this.alloc(maxEntries * entrySize);
+    try {
+      const count = this.withCString(path, (pathPtr) =>
+        this.module._emu_sd_list(pathPtr, ptr, maxEntries)
+      );
+      const entries = [];
+      const view = new DataView(this.memoryBuffer, ptr, count * entrySize);
+      const bytes = this.heapU8;
+      const decoder = new TextDecoder('utf-8');
+      for (let i = 0; i < count; ++i) {
+        const base = i * entrySize;
+        let nameEnd = base;
+        while (nameEnd < base + 256 && bytes[ptr + nameEnd] !== 0) {
+          nameEnd++;
+        }
+        entries.push({
+          name: decoder.decode(bytes.subarray(ptr + base, ptr + nameEnd)),
+          size: view.getUint32(base + 256, true),
+          date: view.getUint16(base + 260, true),
+          time: view.getUint16(base + 262, true),
+          isDir: bytes[ptr + base + 264] !== 0,
+        });
+      }
+      return entries;
+    } finally {
+      this.free(ptr);
+    }
+  }
+
+  // Read a file from the emulated SD card image. Returns null on error.
+  sdReadFile(path, maxBytes = 16 * 1024 * 1024) {
+    const ptr = this.alloc(maxBytes);
+    try {
+      const read = this.withCString(path, (pathPtr) =>
+        this.module._emu_sd_read_file(pathPtr, ptr, maxBytes)
+      );
+      return read > 0 ? this.heapU8.slice(ptr, ptr + read) : null;
+    } finally {
+      this.free(ptr);
+    }
+  }
+
+  debugSnapshot() {
+    const ptr = this.alloc(80); // sizeof(EmuDebugState), 8-byte aligned
+    try {
+      this.module._emu_debug_snapshot(ptr);
+      const view = new DataView(this.memoryBuffer, ptr, 80);
+      const reg = [];
+      for (let i = 0; i < 13; ++i) {
+        reg.push(view.getUint32(24 + i * 4, true));
+      }
+      return {
+        pc: view.getUint32(0, true),
+        sp: view.getUint32(4, true),
+        lr: view.getUint32(8, true),
+        cpsr: view.getUint32(12, true),
+        ticks: view.getBigUint64(16, true),
+        reg,
+      };
+    } finally {
+      this.free(ptr);
+    }
+  }
+
+  debugReadRegion(region, offset, size) {
+    const ptr = this.alloc(size);
+    try {
+      const read = this.module._emu_debug_read_region(
+        region >>> 0, offset >>> 0, ptr, size >>> 0
+      );
+      return this.heapU8.slice(ptr, ptr + read);
+    } finally {
+      this.free(ptr);
+    }
+  }
+
   dispose() {
     if (this.audioBufferPtr) {
       this.free(this.audioBufferPtr);
