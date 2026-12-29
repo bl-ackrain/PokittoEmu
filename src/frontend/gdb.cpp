@@ -341,7 +341,11 @@ bool readRegister(u32 index, u32 &value) {
         value = CPU::armNextPC & ~1u;
         return true;
     }
-    if (index == 16 || index == 19 || index == 25) { // xPSR / CPSR (legacy)
+    if (index >= 16 && index <= 24) { // reserved slots in armv6s-m numbering
+        value = 0;
+        return true;
+    }
+    if (index == 25 || index == 19 || index == 16) { // CPSR / xPSR
         CPU::CPUUpdateCPSR();
         value = CPU::reg[16].I;
         return true;
@@ -511,8 +515,8 @@ void handlePacket(const std::string &cmd) {
     }
 
     case 'G': {
-        bool ok = cmd.size() >= 1 + 17 * 8;
-        for (u32 i = 0; ok && i < 17; ++i) {
+        bool ok = cmd.size() >= 1 + 26 * 8;
+        for (u32 i = 0; ok && i < 26; ++i) {
             u32 value = 0;
             ok = parseRegisterValue(cmd, 1 + i * 8, value) && writeRegister(i, value);
         }
