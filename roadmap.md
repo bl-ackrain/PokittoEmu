@@ -62,7 +62,7 @@ Implemented core additions (`src/core/debug.cpp`, `usart.cpp`):
 
 ## Next ideas
 
-- Breakpoint/watchpoint support via the native GDB stub exposed in the UI.
+- Expose GDB breakpoint/watchpoint control from the native ImGui debug windows.
 - Live SD card modification from the browser (file upload into the current
   image), plus EEPROM diff/history.
 - Wire `ctest` and the headless browser tests into CI.

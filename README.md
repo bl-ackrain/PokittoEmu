@@ -240,6 +240,17 @@ Microsoft Edge through all four web debug tabs (serial, EEPROM editing, SD
 folder navigation using `tests/fixtures/debug_sd.zip`, and CPU/memory).
 Set `POKITTO_EDGE` to use a different browser executable.
 
+### GDB stub tests (Node)
+
+With a native build present, two Node scripts verify the GDB remote stub:
+
+```sh
+node tests/gdb_protocol_test.mjs   # fake-GDB client: framing, ACK/NAK, regs, memory, Z0 breakpoints, vCont
+node tests/gdb_smoke.mjs           # real arm-none-eabi-gdb attach, register/memory read, breakpoint, step
+```
+
+`gdb_smoke.mjs` skips if no `arm-none-eabi-gdb` is found; set `POKITTO_GDB` to its path. The scripts locate `PokittoEmu` under `build/` (or `POKITTO_EMU`), and `POKITTO_MSYS2_BIN` can point at the MSYS2 UCRT64 `bin` directory for DLL lookup on Windows.
+
 ### Web frontend smoke tests
 
 The repository CI deploys `web/` to GitHub Pages. For a quick local check, serve `web/` as above, load a ROM through **Load ROM**, confirm the display renders and audio unlocks after a click, and drop a `.zip` with a `.bin` and extra data files to verify SD-card extraction.
@@ -341,6 +352,48 @@ Both frontends share the core debug API (`src/core/debug.cpp`, `emu_serial_*`,
 - **EEPROM viewer** (native: **Debug → EEPROM Viewer**; web: **Debug → EEPROM**): 4 KiB hex grid (16 bytes/row + ASCII) with jump, byte search, and click-to-edit bytes. Edits go through `emu_eeprom_write_byte`, mark the EEPROM dirty, and persist through the existing native **Save EEPROM** / web IndexedDB auto-save paths.
 - **SD browser** (native: **Debug → SD Browser**; web: **Debug → SD Card**): navigate folders of the emulated SD image with sizes and timestamps (UTF-8 long names preserved) and export individual files. Listing mounts a snapshot copy of the image on refresh so a running game is never disturbed.
 - **CPU & memory** (native: **Debug → CPU & Memory**; web: **Debug → CPU**): PC, r0–r12, SP, LR, CPSR, tick count, and a raw hex dump of flash/SRAM/SRAM1/USB SRAM. For breakpoints and step control from an external debugger, the native GDB stub remains available (`-g`/`-G`), alongside the web `?debug` hook (`pokittoDebug.step/setButton/resume`).
+
+## Debugging from VS Code (cppdbg)
+
+The native GDB stub (`-g` / `-G <port>`) speaks the modern GDB remote protocol
+(`Z0` software breakpoints, `vCont`, `qXfer:features:read` target.xml,
+`qC`/thread queries, `P/G` register writes, validated `$…#xx` packets with
+ACK/NAK and NoAck mode), so you can debug a game directly from VS Code with the
+**C/C++** extension (`ms-vscode.cpptools`) — no `.vscode/` files are committed
+to this repo.
+
+1. Start the emulator as the debug server in a terminal:
+   ```sh
+   PokittoEmu.exe -G 1234 path/to/game.bin
+   ```
+   (Add `H:\tools\msys2\ucrt64\bin` to `PATH` for dynamic MSYS2 builds, or use
+   the static build.)
+2. Build your game with debug symbols (`game.elf`) and open that project in VS Code.
+3. Create a local `.vscode/launch.json` in **your game project**:
+   ```json
+   {
+     "version": "0.2.0",
+     "configurations": [
+       {
+         "name": "Attach to PokittoEmu",
+         "type": "cppdbg",
+         "request": "launch",
+         "program": "${workspaceFolder}/build/game.elf",
+         "cwd": "${workspaceFolder}",
+         "MIMode": "gdb",
+         "miDebuggerPath": "H:\\tools\\arm-eabi\\bin\\arm-none-eabi-gdb.exe",
+         "miDebuggerServerAddress": "localhost:1234",
+         "stopAtEntry": false,
+         "externalConsole": false
+       }
+     ]
+   }
+   ```
+   `program` must be the ELF matching the `.bin` you loaded (so addresses and
+   source lines line up). Set breakpoints in VS Code, press **F5**, then
+   Continue/Step/Variables/Live Watch work against the emulated ARM Cortex-M0+.
+   Detaching in VS Code resumes the game; F8 or F9 in the emulator also
+   interrupts into GDB when a client is connected.
 
 ## CLI Options
 
