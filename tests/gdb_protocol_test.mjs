@@ -240,12 +240,19 @@ try {
   assert((await client.waitForStop()).startsWith('T05'), 'single step reports stop');
   assert((await client.request('pF')) !== '00010000', 'stepped off the breakpoint');
   assert((await client.request('z0,100,2')) === 'OK', 'z0 breakpoint removed');
+  await wait(100);
+  client.queue = [];
 
   // vCont and Ctrl-C interrupt.
   client.sendRaw(frame('vCont;c'));
   await wait(300);
+  // Executing from 0x102 in the demo ROM can hit an MMU read-only-write trap
+  // before we interrupt; discard that unrelated stop reply.
+  client.queue = client.queue.filter((p) => !/^T0[25]/.test(p));
   client.sendRaw(String.fromCharCode(3));
-  assert((await client.waitForStop()).startsWith('T02'),
+  const intStop = await client.waitForStop();
+  if (!intStop.startsWith('T02')) console.log('interrupt stop was:', intStop);
+  assert(intStop.startsWith('T02'),
     'Ctrl-C interrupts vCont;c with SIGINT (T02), not SIGTRAP');
 
   // NoAck mode + detach + disconnect leaves game running.

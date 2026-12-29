@@ -128,7 +128,7 @@ namespace MMU
 	if( ignoreBadWrites )
 	    ignoreBadWrites--;
 	else if( GDB::connected() )
-	    GDB::interrupt();
+	    GDB::interrupt(GDB::InterruptKind::Step);
 	else if( addr < 0x10000000 ){
 	    
 	    CPU::reg[15].I -= 2;
