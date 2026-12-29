@@ -402,8 +402,9 @@ int main( int argc, char * argv[] ){
             emustate = EmuState::STOPPED;
         }
 
+	// A busy/invalid GDB port should not prevent the emulator from running.
 	if( debuggerPort && !GDB::init( debuggerPort ) )
-	    throw InitError("\\o/");
+	    std::cerr << "Warning: could not start GDB server on port " << debuggerPort << std::endl;
         if( pexPort && !PEX::init( pexPort ) )
 	    throw InitError("\\o/");
 

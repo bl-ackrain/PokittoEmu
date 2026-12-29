@@ -24,6 +24,7 @@ namespace GDB {
     void update() {}
     bool connected() { return false; }
     void interrupt() {}
+    bool breakpointAt(u32) { return false; }
 }
 #endif
 

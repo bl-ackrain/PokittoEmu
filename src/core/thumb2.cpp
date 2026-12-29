@@ -1739,6 +1739,11 @@ namespace CPU
 
 	    ADDRESS = armNextPC;
 
+	    if( GDB::breakpointAt(ADDRESS) ){
+		GDB::interrupt();
+		break;
+	    }
+
 	    armNextPC = reg[15].I;
 	    reg[15].I += 2;
 	    THUMB_PREFETCH_NEXT();
