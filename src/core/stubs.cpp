@@ -23,7 +23,7 @@ namespace GDB {
     bool init(u32) { return false; }
     void update() {}
     bool connected() { return false; }
-    void interrupt() {}
+    void interrupt(GDB::InterruptKind) {}
     bool breakpointAt(u32, bool &) { return false; }
 }
 #endif

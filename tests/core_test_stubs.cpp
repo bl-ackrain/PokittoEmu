@@ -14,7 +14,7 @@
 #ifdef POKITTO_ENABLE_GDB
 namespace GDB {
     bool connected() { return false; }
-    void interrupt() {}
+    void interrupt(GDB::InterruptKind) {}
     bool breakpointAt(u32, bool &) { return false; }
 }
 #endif

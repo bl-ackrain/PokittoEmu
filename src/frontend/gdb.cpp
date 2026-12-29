@@ -312,7 +312,7 @@ std::vector<Breakpoint> breakpoints;
 u32 breakpointIgnorePc = 0;
 bool breakpointIgnoreValid = false;
 bool wasContinued = false; // a continue/step was issued on this connection
-enum class StopReason { None, SwBreak, HwBreak };
+enum class StopReason { None, SwBreak, HwBreak, Interrupt };
 StopReason stopReason = StopReason::None;
 
 void setPC(u32 value) {
@@ -478,7 +478,7 @@ void handlePacket(const std::string &cmd) {
 
     case 'v': {
         if (cmd.rfind("vCont?", 0) == 0) {
-            writeReply("vContSupported;c;s;t");
+            writeReply("vContSupported+;c;s;t");
             break;
         }
         if (cmd.rfind("vCont;", 0) == 0) {
@@ -748,7 +748,12 @@ bool connected() {
     return clientConnected.load();
 }
 
-void interrupt() {
+void interrupt(InterruptKind kind) {
+    if (kind == InterruptKind::User && stopReason == StopReason::None)
+        stopReason = StopReason::Interrupt;
+    else if (kind == InterruptKind::Breakpoint && stopReason == StopReason::None)
+        stopReason = StopReason::SwBreak; // BKPT instruction
+    // Step leaves stopReason as None -> plain T05 (SIGTRAP).
     emustate = EmuState::JUST_STOPPED;
     CPU::cpuNextEvent = CPU::cpuTotalTicks;
 }
@@ -791,11 +796,16 @@ void update() {
     }
 
     if (emustate == EmuState::JUST_STOPPED) {
-        std::string stop = "T05thread:1;";
-        if (stopReason == StopReason::SwBreak)
-            stop += "swbreak:;";
-        else if (stopReason == StopReason::HwBreak)
-            stop += "hwbreak:;";
+        std::string stop;
+        if (stopReason == StopReason::Interrupt) {
+            stop = "T02thread:1;"; // SIGINT: user requested a pause/interrupt
+        } else {
+            stop = "T05thread:1;";
+            if (stopReason == StopReason::SwBreak)
+                stop += "swbreak:;";
+            else if (stopReason == StopReason::HwBreak)
+                stop += "hwbreak:;";
+        }
         stopReason = StopReason::None;
         writeReply(stop);
         emustate = EmuState::STOPPED;

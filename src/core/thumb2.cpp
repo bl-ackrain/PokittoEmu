@@ -44,7 +44,7 @@ namespace CPU
 	printf("UNKNOWN OP %x\n", opcode);
 
 	if( GDB::connected() ){
-	    GDB::interrupt();
+	    GDB::interrupt(GDB::InterruptKind::User);
 	}
     }
 
@@ -1175,7 +1175,7 @@ namespace CPU
         static bool wasHit = false;
 	LOG(thumbBE);
 	if( GDB::connected() )
-	    GDB::interrupt();
+	    GDB::interrupt(GDB::InterruptKind::Breakpoint);
         else {
             if(!wasHit){
                 wasHit = true;
@@ -1741,7 +1741,7 @@ namespace CPU
 
 	    bool gdbBreakpointSoftware = true;
 	    if( GDB::breakpointAt(ADDRESS, gdbBreakpointSoftware) ){
-		GDB::interrupt();
+		GDB::interrupt(GDB::InterruptKind::Breakpoint);
 		break;
 	    }
 

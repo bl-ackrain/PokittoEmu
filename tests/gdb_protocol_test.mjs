@@ -108,17 +108,18 @@ class GdbClient {
 
   // Wait for an unsolicited stop reply (T05thread:1;) after continue/step.
   waitForStop(timeout = 5000) {
+    const isStop = (p) => /^T0[25]/.test(p);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('Timeout waiting for stop reply; queue=' + JSON.stringify(this.queue))), timeout);
       const check = () => {
-        const idx = this.queue.findIndex((p) => p.startsWith('T05'));
+        const idx = this.queue.findIndex(isStop);
         if (idx >= 0) {
           clearTimeout(timer);
           resolve(this.queue.splice(idx, 1)[0]);
         } else {
           this.waiters.push((payload) => {
             clearTimeout(timer);
-            if (payload.startsWith('T05')) resolve(payload);
+            if (isStop(payload)) resolve(payload);
             else reject(new Error('Unexpected reply while waiting for stop: ' + payload));
           });
         }
@@ -244,7 +245,8 @@ try {
   client.sendRaw(frame('vCont;c'));
   await wait(300);
   client.sendRaw(String.fromCharCode(3));
-  assert((await client.waitForStop()).startsWith('T05'), 'Ctrl-C interrupts vCont;c');
+  assert((await client.waitForStop()).startsWith('T02'),
+    'Ctrl-C interrupts vCont;c with SIGINT (T02), not SIGTRAP');
 
   // NoAck mode + detach + disconnect leaves game running.
   await wait(100);

@@ -336,7 +336,7 @@ void loop( void *_sdl ){
 	CPU::cpuNextEvent = CPU::cpuTotalTicks + 1;
 	CPU::thumbExecute();
 	TIMERS::update();
-	GDB::interrupt();
+	GDB::interrupt(GDB::InterruptKind::Step);
 
 	break;
 
