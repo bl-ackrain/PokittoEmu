@@ -304,10 +304,16 @@ void workerRun() {
 }
 
 constexpr u32 kMaxBreakpoints = 32;
-std::vector<u32> breakpoints;
+struct Breakpoint {
+    u32 addr;
+    bool software; // Z0 = software, Z1 = hardware
+};
+std::vector<Breakpoint> breakpoints;
 u32 breakpointIgnorePc = 0;
 bool breakpointIgnoreValid = false;
 bool wasContinued = false; // a continue/step was issued on this connection
+enum class StopReason { None, SwBreak, HwBreak };
+StopReason stopReason = StopReason::None;
 
 void setPC(u32 value) {
     CPU::armNextPC = value & ~1u;
@@ -318,10 +324,11 @@ void setPC(u32 value) {
 // Prepare to resume so a breakpoint at the current PC does not immediately
 // re-trigger.
 void prepareResume() {
+    stopReason = StopReason::None;
     const u32 pc = CPU::armNextPC & ~1u;
     breakpointIgnorePc = pc;
-    breakpointIgnoreValid =
-        std::find(breakpoints.begin(), breakpoints.end(), pc) != breakpoints.end();
+    breakpointIgnoreValid = std::any_of(breakpoints.begin(), breakpoints.end(),
+        [pc](const Breakpoint &bp) { return bp.addr == pc; });
     wasContinued = true;
 }
 
@@ -611,14 +618,18 @@ void handlePacket(const std::string &cmd) {
             break;
         }
         const u32 pc = addr & ~1u;
-        auto it = std::find(breakpoints.begin(), breakpoints.end(), pc);
+        const bool software = (type == 0);
+        auto it = std::find_if(breakpoints.begin(), breakpoints.end(),
+            [pc, software](const Breakpoint &bp) {
+                return bp.addr == pc && bp.software == software;
+            });
         if (cmd[0] == 'Z') {
             if (it == breakpoints.end()) {
                 if (breakpoints.size() >= kMaxBreakpoints) {
                     writeReply("E01");
                     break;
                 }
-                breakpoints.push_back(pc);
+                breakpoints.push_back({pc, software});
             }
         } else if (it != breakpoints.end()) {
             breakpoints.erase(it);
@@ -655,8 +666,8 @@ void handlePacket(const std::string &cmd) {
 
     case 'q': {
         if (cmd.rfind("qSupported", 0) == 0) {
-            writeReply("PacketSize=3fff;vContSupported+;QStartNoAckMode+;"
-                       "qXfer:features:read+;qXfer:memory-map:read+");
+            writeReply("PacketSize=3fff;swbreak+;hwbreak+;vContSupported+;"
+                       "QStartNoAckMode+;qXfer:features:read+;qXfer:memory-map:read+");
         } else if (cmd.rfind("qXfer:features:read", 0) == 0) {
             if (cmd.find("target.xml") != std::string::npos)
                 replyXfer(cmd, kTargetXml);
@@ -742,7 +753,7 @@ void interrupt() {
     CPU::cpuNextEvent = CPU::cpuTotalTicks;
 }
 
-bool breakpointAt(u32 pc) {
+bool breakpointAt(u32 pc, bool &software) {
     if (breakpoints.empty())
         return false;
     pc &= ~1u;
@@ -750,7 +761,13 @@ bool breakpointAt(u32 pc) {
         breakpointIgnoreValid = false;
         return false;
     }
-    return std::find(breakpoints.begin(), breakpoints.end(), pc) != breakpoints.end();
+    const auto it = std::find_if(breakpoints.begin(), breakpoints.end(),
+        [pc](const Breakpoint &bp) { return bp.addr == pc; });
+    if (it == breakpoints.end())
+        return false;
+    software = it->software;
+    stopReason = software ? StopReason::SwBreak : StopReason::HwBreak;
+    return true;
 }
 
 void update() {
@@ -763,6 +780,7 @@ void update() {
     if (clientDisconnected.exchange(false)) {
         breakpoints.clear();
         breakpointIgnoreValid = false;
+        stopReason = StopReason::None;
         // A client that had ever continued expects the game to keep running
         // after it goes away; a client that only connected/inspected leaves
         // the initial halt in place for the next connection.
@@ -773,7 +791,13 @@ void update() {
     }
 
     if (emustate == EmuState::JUST_STOPPED) {
-        writeReply("T05thread:1;");
+        std::string stop = "T05thread:1;";
+        if (stopReason == StopReason::SwBreak)
+            stop += "swbreak:;";
+        else if (stopReason == StopReason::HwBreak)
+            stop += "hwbreak:;";
+        stopReason = StopReason::None;
+        writeReply(stop);
         emustate = EmuState::STOPPED;
     }
 

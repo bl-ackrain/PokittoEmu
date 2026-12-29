@@ -1739,7 +1739,8 @@ namespace CPU
 
 	    ADDRESS = armNextPC;
 
-	    if( GDB::breakpointAt(ADDRESS) ){
+	    bool gdbBreakpointSoftware = true;
+	    if( GDB::breakpointAt(ADDRESS, gdbBreakpointSoftware) ){
 		GDB::interrupt();
 		break;
 	    }

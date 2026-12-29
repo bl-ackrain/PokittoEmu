@@ -127,7 +127,8 @@ try {
   assert(code === 0, 'arm-none-eabi-gdb exited cleanly');
   assert(output.includes('r0'), 'gdb read CPU registers');
   assert(/0x0:\s+0x00\s+0x80\s+0x00\s+0x10/.test(output), 'gdb read flash memory at 0x0');
-  assert(/0x00000100|0x100\b/.test(output), 'gdb hit the Z0 breakpoint at 0x100');
+  assert(/Temporary breakpoint 1, 0x00000100/.test(output),
+    'gdb hit the Z1 hardware breakpoint at 0x100 (hwbreak stop reason)');
   assert(!/Remote failure|Protocol error|Timeout/.test(output), 'no GDB protocol errors');
   console.log('GDB SMOKE TEST PASSED');
 } catch (err) {

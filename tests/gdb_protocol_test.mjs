@@ -109,7 +109,7 @@ class GdbClient {
   // Wait for an unsolicited stop reply (T05thread:1;) after continue/step.
   waitForStop(timeout = 5000) {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Timeout waiting for stop reply')), timeout);
+      const timer = setTimeout(() => reject(new Error('Timeout waiting for stop reply; queue=' + JSON.stringify(this.queue))), timeout);
       const check = () => {
         const idx = this.queue.findIndex((p) => p.startsWith('T05'));
         if (idx >= 0) {
@@ -186,6 +186,7 @@ try {
 
   const supported = await client.request('qSupported');
   assert(supported.includes('PacketSize=3fff') && supported.includes('vContSupported+') &&
+    supported.includes('swbreak+;hwbreak+') &&
     supported.includes('qXfer:features:read+'), 'qSupported advertises modern features');
   assert((await client.request('qC')) === 'QC1', 'qC returns thread 1');
   assert((await client.request('qfThreadInfo')) === 'm1', 'qfThreadInfo returns thread 1');
@@ -225,10 +226,13 @@ try {
 
   // Breakpoint insert/hit/step-over/remove.
   assert((await client.request('Z0,100,2')) === 'OK', 'Z0 breakpoint inserted');
+  // Check swbreak stop reason too by temporarily removing Z1 and using Z0.
+  assert((await client.request('z1,100,4')) === 'OK', 'z1 breakpoint removed');
   assert((await client.request('P0F=fe000000')) === 'OK', 'PC set to 0xfe');
   client.sendRaw(frame('c'));
-  assert((await client.waitForStop()).startsWith('T05thread:1;'),
-    'breakpoint hit reports T05thread:1;');
+  const bpStop = await client.waitForStop();
+  assert(bpStop.startsWith('T05thread:1;') && bpStop.includes('swbreak:;'),
+    'Z0 breakpoint hit reports T05thread:1;swbreak:;');
   // p returns target-endian bytes: 0x100 -> "00010000" on little-endian ARM.
   assert((await client.request('pF')) === '00010000', 'PC stopped at breakpoint 0x100');
   client.sendRaw(frame('s'));
