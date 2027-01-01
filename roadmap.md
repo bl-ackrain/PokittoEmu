@@ -65,4 +65,5 @@ Implemented core additions (`src/core/debug.cpp`, `usart.cpp`):
 - Expose GDB breakpoint/watchpoint control from the native ImGui debug windows.
 - Live SD card modification from the browser (file upload into the current
   image), plus EEPROM diff/history.
-- Wire `ctest` and the headless browser tests into CI.
+- Wire `ctest` and the headless browser tests (`tests/debug_panel_test.mjs`, `tests/compact_test.mjs`) into CI.
+- Share the ROM/save session logic between `web/main.js` and `web-compact/main.js` (currently each wires `SaveStore`/archive resolution independently).

@@ -17,6 +17,7 @@ The development library can be found at the [PokittoLib](https://github.com/pixe
 | `assets/` | Demo ROMs (`file.bin`, `file_gb.bin`), icon (`icon.png`, `icon.ico`), desktop entry |
 | `build/` | CMake build directories (git-ignored except `.gitkeep`) |
 | `web/` | Zero-build ES module web frontend (HTML, CSS, JS + generated `wasm/` and `assets/`) |
+| `web-compact/` | Minimal compact frontend (screen + 4 buttons + touch controls; imports shared `web/` modules) |
 | `tests/` | Headless regression tests (native core test, Node/WASM test) |
 | `plan.md` | Modernization plan (WASM-first, phases 1–5 complete) |
 | `roadmap.md` | Roadmap: completed phases and debugging tools |
@@ -213,6 +214,18 @@ Then open <http://localhost:8080/>. Use **Load ROM** (or drag and drop a `.bin`/
 
 Browser support requires ES modules, `AudioWorklet`, `DecompressionStream('deflate-raw')` for compressed `.zip`/`.pop` archives (stored archives work without it), and IndexedDB for automatic saves.
 
+### Compact mode
+
+`web-compact/` is a minimal alternative frontend with just the emulator screen, four buttons underneath (**Pause**, **Reset**, **Mute**, **Fullscreen**) and the on-screen D-pad + A/B/C/Flash controls on touch devices. It imports the shared ES modules and WASM core from `../web/`, so there is no second build or duplicated core.
+
+Serve from the **repository root** so the relative imports resolve:
+
+```sh
+python -m http.server 8080
+```
+
+Then open <http://localhost:8080/web-compact/> (full UI remains at <http://localhost:8080/web/>). Load a ROM by dropping a `.bin`/`.pop`/`.zip` onto the page, tapping the overlay, or using `?url=...`. GitHub Pages deploys compact mode at `/compact/` alongside the full UI at `/`.
+
 ## Testing
 
 ### Core regression tests (native)
@@ -250,6 +263,10 @@ node tests/gdb_smoke.mjs           # real arm-none-eabi-gdb attach, register/mem
 ```
 
 `gdb_smoke.mjs` skips if no `arm-none-eabi-gdb` is found; set `POKITTO_GDB` to its path. The scripts locate `PokittoEmu` under `build/` (or `POKITTO_EMU`), and `POKITTO_MSYS2_BIN` can point at the MSYS2 UCRT64 `bin` directory for DLL lookup on Windows.
+
+### Compact mode browser test
+
+`node tests/compact_test.mjs` serves the repository root and checks `/web-compact/` in headless Edge (4-button bar, touch controls, ROM load, framebuffer render, pause/reset, input mapping, no console errors). Set `POKITTO_EDGE` to use a different browser executable.
 
 ### Web frontend smoke tests
 

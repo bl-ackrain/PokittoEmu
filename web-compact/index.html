@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" type="image/png" href="../web/assets/icon.png" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#07090e" />
+    <title>PokittoEmu — Compact</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="compact-app">
+      <div id="screen-bezel">
+        <div id="screen-container">
+          <canvas id="screen" width="220" height="176" aria-label="Pokitto display"></canvas>
+          <div id="screen-overlay" class="screen-overlay" role="button" tabindex="0" aria-label="Load a ROM">
+            <div id="overlay-title"></div>
+            <div id="overlay-detail"></div>
+          </div>
+          <div id="pause-badge" class="pause-badge" hidden>Paused</div>
+        </div>
+      </div>
+
+      <div class="compact-controls" role="toolbar" aria-label="Emulator controls">
+        <button id="pause-btn" type="button" aria-pressed="false" disabled>Pause</button>
+        <button id="reset-btn" type="button" disabled>Reset</button>
+        <button id="mute-btn" type="button" disabled>🔈 Audio…</button>
+        <button id="fullscreen-btn" type="button">⛶ Fullscreen</button>
+        <input id="file-input" type="file" accept=".bin,.pop,.zip" hidden />
+      </div>
+
+      <div id="touch-controls" class="touch-controls" aria-label="On-screen Pokitto controls">
+        <div class="dpad" aria-label="Directional pad">
+          <button type="button" class="touch-btn dpad-up" data-button="UP" aria-label="Up">▲</button>
+          <button type="button" class="touch-btn dpad-left" data-button="LEFT" aria-label="Left">◀</button>
+          <div class="dpad-center" aria-hidden="true"></div>
+          <button type="button" class="touch-btn dpad-right" data-button="RIGHT" aria-label="Right">▶</button>
+          <button type="button" class="touch-btn dpad-down" data-button="DOWN" aria-label="Down">▼</button>
+        </div>
+        <div class="action-pad" aria-label="Action buttons">
+          <button type="button" class="touch-btn action-btn btn-b" data-button="B" aria-label="B button">B</button>
+          <button type="button" class="touch-btn action-btn btn-c" data-button="C" aria-label="C button">C</button>
+          <button type="button" class="touch-btn action-btn btn-a" data-button="A" aria-label="A button">A</button>
+          <button type="button" class="touch-btn action-btn btn-flash" data-button="FLASH" aria-label="Flash button">Flash</button>
+        </div>
+      </div>
+
+      <div id="drop-overlay" class="drop-overlay" hidden>
+        <div class="drop-card">Drop ROM (.bin, .pop, or .zip)</div>
+      </div>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

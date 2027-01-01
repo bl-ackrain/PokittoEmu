@@ -32,7 +32,10 @@ jobs:
       run: cmake --build --preset wasm
     - name: Stage Pages site
       run: |
+        # Full web UI stays at / ; compact shares ../web/*.js via site/web/
         cp -r web site
+        cp -r web site/web
+        cp -r web-compact site/compact
         mkdir -p site/wasm site/assets
         cp build/wasm/PokittoEmu.js build/wasm/PokittoEmu.wasm site/wasm/
         cp assets/file.bin site/assets/file.bin
